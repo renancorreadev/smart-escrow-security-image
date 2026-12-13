@@ -48,6 +48,7 @@ jobs:
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: build
+        id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -57,6 +58,16 @@ jobs:
           # The Prover layer takes ~15 min; the GitHub Actions cache keeps it between runs, per architecture.
           cache-from: type=gha,scope=${{ matrix.arch }}
           cache-to: type=gha,scope=${{ matrix.arch }},mode=max
+
+      # The parallel build log is large enough to be cut before the error when read through the API. Rebuild from the
+      # cache (every layer that succeeded is reused) and print only the end, where the failing command's output is.
+      - name: why the build failed
+        if: ${{ failure() && steps.build.outcome == 'failure' }}
+        run: |
+          docker buildx build --platform "linux/${{ matrix.arch }}" --progress plain \
+            --cache-from "type=gha,scope=${{ matrix.arch }}" . > "$RUNNER_TEMP/build.txt" 2>&1 || true
+          tail -150 "$RUNNER_TEMP/build.txt"
+          { echo '### Fim do log do build'; echo '```'; tail -60 "$RUNNER_TEMP/build.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: tool versions
         run: docker run --rm sec:test versions | tee -a "$GITHUB_STEP_SUMMARY"

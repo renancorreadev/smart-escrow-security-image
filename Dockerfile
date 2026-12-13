@@ -25,7 +25,11 @@ RUN git clone --branch "$CERTORA_REF" --depth 1 --recurse-submodules --shallow-s
       https://github.com/Certora/CertoraProver.git /src/certora \
  && test "$(git -C /src/certora rev-parse HEAD)" = "$CERTORA_COMMIT"
 ENV CERTORA=/opt/certora
-RUN mkdir -p "$CERTORA" && cd /src/certora && ./gradlew assemble --no-daemon --quiet --warning-mode=none \
+# Gradle downloads hundreds of dependencies; one retry absorbs a transient repository error (a real build error fails
+# both attempts).
+RUN mkdir -p "$CERTORA" && cd /src/certora \
+ && { ./gradlew assemble --no-daemon --quiet --warning-mode=none \
+      || { echo "gradle failed, retrying once"; ./gradlew assemble --no-daemon --warning-mode=none; }; } \
  && cp scripts/certora_cli_requirements.txt "$CERTORA/requirements.txt" \
  && echo "$CERTORA_REF ($CERTORA_COMMIT)" > "$CERTORA/VERSION" \
  && test -f "$CERTORA/emv.jar" && test -f "$CERTORA/certoraRun.py"
