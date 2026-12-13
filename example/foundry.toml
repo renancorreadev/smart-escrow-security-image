@@ -1,0 +1,10 @@
+# Example project of the image: no dependencies, one contract, one property per tool. The image CI runs
+# `sec run` here on both architectures before publishing.
+[profile.default]
+src = "src"
+test = "test"
+out = "out"
+libs = []
+solc_version = "0.8.39"
+# Echidna adapters re-export the invariant suite Foundry already runs.
+no_match_path = "test/echidna/*"

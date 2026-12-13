@@ -1,0 +1,163 @@
+# smart-escrow-security-image
+
+Imagem Docker com as ferramentas de segurança de smart contracts e uma CLI única, a `sec`, para rodá-las em **qualquer
+projeto Foundry**, no CI ou na máquina local. Nasceu para o [Smart Escrow](https://github.com/renancorreadev/smart-escrow),
+mas não depende dele.
+
+| Ferramenta | Versão | O que faz |
+| --- | --- | --- |
+| [Slither](https://github.com/crytic/slither) | 0.11.6 | análise estática (SARIF na aba Security) |
+| [Wake](https://github.com/Ackee-Blockchain/wake) | 5.0.0 | detectores de vulnerabilidade (SARIF na aba Security) |
+| [Foundry](https://github.com/foundry-rs/foundry) | v1.10.1 | campanhas de fuzz e invariantes |
+| [Echidna](https://github.com/crytic/echidna) | 2.4.0 | fuzzing de propriedades com estado |
+| [Halmos](https://github.com/a16z/halmos) | 0.3.3 | execução simbólica (`check_*`) |
+| [Certora Prover](https://github.com/Certora/CertoraProver) | 8.21.0 | verificação formal, **local e open source, sem chave** |
+
+Tudo com versão fixada e download conferido por SHA-256 no [`Dockerfile`](Dockerfile). Imagem para `linux/amd64` e
+`linux/arm64` (Apple silicon), construída em runners nativos de cada arquitetura.
+
+## Uso no GitHub Actions
+
+```yaml
+jobs:
+  seguranca:
+    name: seguranca-contratos
+    uses: renancorreadev/smart-escrow-security-image/.github/workflows/sec.yml@<sha>
+    permissions:
+      contents: read
+      security-events: write # achados do Slither e do Wake na aba Security
+      actions: read
+    with:
+      image: ghcr.io/renancorreadev/smart-escrow-security-image@sha256:<digest>
+      profile: pr                     # ou release
+      working-directory: .            # raiz do projeto Foundry no repositório
+```
+
+O workflow roda **um job por ferramenta**, em paralelo: `seguranca-contratos / slither`, `/ wake`, `/ foundry`,
+`/ echidna`, `/ halmos` e `/ certora`. Cada um pode virar check obrigatório da branch. Cada job:
+
+- publica uma seção no resumo da execução e anotações no PR;
+- sobe os achados do Slither e do Wake para o *code scanning*, marcados no diff;
+- guarda logs e relatórios como artefato (`sec-<ferramenta>-<perfil>`), inclusive os relatórios HTML da Certora.
+
+Fixe o workflow por SHA e a imagem por **digest**: atualizar qualquer ferramenta passa a ser um PR que troca esses
+dois valores.
+
+## Uso local
+
+```sh
+docker run --rm -v "$PWD:/work" ghcr.io/renancorreadev/smart-escrow-security-image:latest plan
+docker run --rm -v "$PWD:/work" ghcr.io/renancorreadev/smart-escrow-security-image:latest run --profile pr
+docker run --rm -v "$PWD:/work" ghcr.io/renancorreadev/smart-escrow-security-image:latest halmos
+docker run --rm ghcr.io/renancorreadev/smart-escrow-security-image:latest versions
+```
+
+Logs, SARIF e relatórios ficam em `.sec/` dentro do projeto. Coloque `.sec/` no `.gitignore`.
+
+## O que a `sec` roda sem configuração
+
+| Ferramenta | Descoberta | Pulada quando |
+| --- | --- | --- |
+| slither | o projeto todo, sem `test/`, `script/` e `lib/` (salvo se houver `slither.config.json`) | nunca |
+| wake | o projeto todo; gera `wake.toml` a partir do `foundry.toml` se não existir | nunca |
+| foundry | funções `testFuzz*` e `invariant*` | não há nenhuma |
+| echidna | cada contrato em `test/echidna/` | a pasta não existe |
+| halmos | funções `check_*` | não há nenhuma |
+| certora | cada `certora/conf/*.conf` | não há nenhum |
+
+Ferramenta pulada aparece como ⏭️ e não reprova. Rode `sec plan` para ver o que vai rodar e com quais valores.
+
+## Perfis
+
+| | `pr` (todo PR, minutos) | `release` (antes de uma release, horas) |
+| --- | --- | --- |
+| Slither | reprova em médio ou acima | igual |
+| Wake | todos os detectores | igual |
+| Foundry | fuzz 1.000 execuções; invariantes 256 × 64 | fuzz 50.000; invariantes 2.000 × 128 |
+| Echidna | 50.000 chamadas por campanha | 2.000.000 |
+| Halmos | timeout de 60 s por propriedade | 600 s |
+| Certora | só as regras de `pr_rules` (ou todas, se vazio) | todas as regras |
+
+## `security.toml` (opcional)
+
+Na raiz do projeto. A tabela `[ferramenta]` vale para os dois perfis; `[ferramenta.pr]` e `[ferramenta.release]` a
+sobrescrevem.
+
+```toml
+[slither]
+fail_on = "low"                 # low, medium ou high
+filter_paths = "(^|/)(test|script|lib)/"
+args = []                       # argumentos extras
+
+[wake]
+detectors = ["all"]             # ou nomes de detectores
+
+[foundry]
+match_test = "^(testFuzz|invariant)"
+profile = "ci"                  # FOUNDRY_PROFILE, se quiser usar um perfil do foundry.toml
+[foundry.release]
+fuzz_runs = 100000
+invariant_runs = 5000
+invariant_depth = 256
+
+[echidna]
+dir = "test/echidna"
+config = "test/echidna/echidna.yaml"   # padrão: test/echidna/echidna.yaml ou echidna.yaml, se existirem
+[echidna.release]
+test_limit = 5000000
+
+[halmos]
+match_test = "^check_"
+match_contract = "Symbolic"
+[halmos.pr]
+match_test = "^check_(NoCirculation|SupplyEqualsEscrowBalance)$"   # só as críticas no PR
+
+[certora]
+confs = "certora/conf/*.conf"   # ou uma lista
+pr_rules = { Token = ["noMintWithoutRole", "supplyConservation"] }  # por nome do .conf
+
+[halmos.release]
+enabled = true                  # qualquer ferramenta: enabled = false a desliga
+```
+
+## Echidna sobre as invariantes do Foundry
+
+O Echidna roda no modo `foundry`: chama o `setUp()` e confere cada função `invariant_*`. Mas ele fuzza só as funções
+públicas do próprio contrato de teste e ignora o `targetContract` do forge-std. O padrão é um **adaptador**: um
+contrato em `test/echidna/` que herda a suíte de invariantes e repassa as ações do handler. Assim, Foundry e Echidna
+exploram as mesmas ações contra as mesmas propriedades, com um setup só. Veja [`example/`](example/).
+
+Duas exigências do Echidna:
+- o contrato de teste precisa ter `IS_TEST` (o `Test` do forge-std já tem), ou o `setUp()` não é chamado;
+- o `setUp()` não pode usar cheatcodes que o Echidna não implementa: `vm.getNonce`, `vm.computeCreateAddress` e
+  `vm.getBlockTimestamp`.
+
+Exclua `test/echidna/*` do `forge test` (`no_match_path` no `foundry.toml`) para as invariantes não rodarem duas vezes.
+
+## Detalhes que a `sec` resolve
+
+- **Dynamic test linking do forge.** Com ele ligado, o forge reescreve os testes que fazem `new Contrato()`, e o
+  build-info deixa de bater com os arquivos. O Slither aborta ou aponta a linha errada. A `sec` exporta
+  `FOUNDRY_DYNAMIC_TEST_LINKING=false`, a menos que você já tenha definido.
+- **Wake e solc novo.** O Wake 5.0.0 recusa solc acima da 0.8.38. O `wake` da imagem eleva o teto até a 0.8.39
+  (`SEC_WAKE_MAX_SOLC` muda isso) e deve sair quando o Wake suportar a versão.
+- **SARIF sem achados.** O Wake não grava arquivo quando não acha nada. A `sec` grava um SARIF vazio para o GitHub
+  fechar os alertas já corrigidos.
+- **Projeto em subpasta.** Os caminhos do SARIF são reescritos a partir da raiz do repositório.
+- **Certora sem chave.** O Prover roda localmente e procura `solc-<versão>` no PATH. A `sec` compila o projeto e
+  expõe cada solc baixado com esse nome.
+
+## Desenvolvimento
+
+O CI ([`image.yml`](.github/workflows/image.yml)) faz o seguinte:
+- constrói a imagem nas duas arquiteturas e roda `sec run --profile pr` sobre o [`example/`](example/);
+- reprova se alguma ferramenta não rodou;
+- na `main`, publica `main` e `sha-<commit>` no GHCR;
+- numa tag `vX.Y.Z`, publica também `X.Y.Z`, `X.Y` e `latest`;
+- cada imagem publicada recebe uma atestação de proveniência:
+  `gh attestation verify oci://ghcr.io/renancorreadev/smart-escrow-security-image@sha256:<digest> -R renancorreadev/smart-escrow-security-image`.
+
+Para trocar a versão de uma ferramenta, altere o `ARG` e o SHA-256 no `Dockerfile`.
+
+Licenças: as ferramentas mantêm as licenças delas (Slither e Echidna AGPL-3.0, Certora Prover GPL-3.0, Wake ISC,
+Foundry MIT/Apache-2.0, Halmos AGPL-3.0).

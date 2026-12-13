@@ -1,0 +1,12 @@
+# Optional: sec discovers everything without this file. Here it only shortens the campaigns of the example, so the
+# image CI stays fast. Every key is described in the README.
+
+[echidna.pr]
+test_limit = 10000
+
+[echidna.release]
+test_limit = 50000
+
+[certora]
+# In the pr profile, only these rules run (per configuration file name); release runs every rule.
+pr_rules = { Vault = ["withdrawBoundedByBalance"] }

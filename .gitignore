@@ -1,0 +1,10 @@
+# Outputs of running sec on example/
+example/.sec/
+example/out/
+example/cache/
+example/crytic-export/
+example/.wake/
+example/wake.toml
+example/.certora_internal/
+example/emv-*/
+__pycache__/

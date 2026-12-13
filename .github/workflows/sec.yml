@@ -1,0 +1,102 @@
+# Reusable security pipeline for any Foundry project: one job per tool, in parallel, inside the image. Call it pinned
+# by SHA, with the image pinned by digest:
+#
+#   jobs:
+#     security:
+#       name: seguranca-contratos
+#       uses: renancorreadev/smart-escrow-security-image/.github/workflows/sec.yml@<sha>
+#       permissions:
+#         contents: read
+#         security-events: write # SARIF upload (code scanning)
+#         actions: read
+#       with:
+#         image: ghcr.io/renancorreadev/smart-escrow-security-image@sha256:<digest>
+#         profile: pr            # or release
+#
+# Each job is named after its tool ("seguranca-contratos / slither"), so each can be a required check. Slither and
+# Wake findings go to the Security tab and onto the pull request diff; every job uploads its logs and reports.
+name: sec
+
+on:
+  workflow_call:
+    inputs:
+      image:
+        description: image reference, pinned by digest (ghcr.io/...@sha256:...)
+        type: string
+        required: true
+      profile:
+        description: pr (minutes, every pull request) or release (hours, before a release)
+        type: string
+        default: pr
+      tools:
+        description: JSON list of the tools to run
+        type: string
+        default: '["slither", "wake", "foundry", "echidna", "halmos", "certora"]'
+      working-directory:
+        description: root of the Foundry project inside the repository
+        type: string
+        default: "."
+      config:
+        description: settings file, relative to working-directory (optional; sec discovers everything without it)
+        type: string
+        default: security.toml
+      timeout-minutes:
+        description: limit of each tool job
+        type: number
+        default: 60
+      upload-sarif:
+        description: upload Slither and Wake findings to code scanning (needs security-events write)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  tool:
+    name: ${{ matrix.tool }}
+    strategy:
+      fail-fast: false
+      matrix:
+        tool: ${{ fromJSON(inputs.tools) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    container:
+      image: ${{ inputs.image }}
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: sec ${{ matrix.tool }} (profile ${{ inputs.profile }})
+        env:
+          TOOL: ${{ matrix.tool }}
+          PROFILE: ${{ inputs.profile }}
+          CONFIG: ${{ inputs.config }}
+          SEC_SARIF_PREFIX: ${{ inputs.working-directory }}
+        run: sec "$TOOL" --profile "$PROFILE" --config "$CONFIG"
+
+      - name: findings to code scanning
+        if: ${{ !cancelled() && inputs.upload-sarif && hashFiles(format('{0}/.sec/{1}.sarif', inputs.working-directory, matrix.tool)) != '' }}
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: ${{ inputs.working-directory }}/.sec/${{ matrix.tool }}.sarif
+          category: sec-${{ matrix.tool }}
+
+      - name: logs and reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sec-${{ matrix.tool }}-${{ inputs.profile }}
+          path: ${{ inputs.working-directory }}/.sec/
+          retention-days: 14
+          if-no-files-found: ignore

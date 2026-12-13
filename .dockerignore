@@ -1,0 +1,5 @@
+# Only the Dockerfile and sec/ go into the build context.
+*
+!Dockerfile
+!sec/
+sec/__pycache__/
