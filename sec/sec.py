@@ -18,7 +18,7 @@ Run it from the root of a Foundry project (or pass --project). Without configura
 
 A tool with nothing to run is skipped, not failed. The optional security.toml at the project root overrides any of
 it: a table [tool] holds settings for both profiles and [tool.pr] / [tool.release] override them per profile;
-`enabled = false` turns a tool off. See README.md of smart-escrow-security-image for every key.
+`enabled = false` turns a tool off. See README.md of solidity-security-toolbox for every key.
 
 Each tool writes its log (and SARIF, when the tool emits it) to the output folder, adds a section to
 $GITHUB_STEP_SUMMARY when it is set, prints GitHub annotations for findings, and exits non-zero when it finds

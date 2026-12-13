@@ -1,8 +1,7 @@
-# smart-escrow-security-image
+# solidity-security-toolbox
 
 Imagem Docker com as ferramentas de segurança de smart contracts e uma CLI única, a `sec`, para rodá-las em **qualquer
-projeto Foundry**, no CI ou na máquina local. Nasceu para o [Smart Escrow](https://github.com/renancorreadev/smart-escrow),
-mas não depende dele.
+projeto Foundry**, no CI ou na máquina local. Sem configuração, a `sec` descobre o que rodar em cada projeto.
 
 | Ferramenta | Versão | O que faz |
 | --- | --- | --- |
@@ -34,13 +33,13 @@ Tudo com versão fixada e download conferido por SHA-256 no [`Dockerfile`](Docke
 jobs:
   seguranca:
     name: seguranca-contratos
-    uses: renancorreadev/smart-escrow-security-image/.github/workflows/sec.yml@<sha>
+    uses: renancorreadev/solidity-security-toolbox/.github/workflows/sec.yml@<sha>
     permissions:
       contents: read
       security-events: write # achados do Slither e do Wake na aba Security
       actions: read
     with:
-      image: ghcr.io/renancorreadev/smart-escrow-security-image@sha256:<digest>
+      image: ghcr.io/renancorreadev/solidity-security-toolbox@sha256:<digest>
       profile: pr                     # ou release
       working-directory: .            # raiz do projeto Foundry no repositório
 ```
@@ -58,10 +57,10 @@ dois valores.
 ## Uso local
 
 ```sh
-docker run --rm -v "$PWD:/work" ghcr.io/renancorreadev/smart-escrow-security-image:latest plan
-docker run --rm -v "$PWD:/work" ghcr.io/renancorreadev/smart-escrow-security-image:latest run --profile pr
-docker run --rm -v "$PWD:/work" ghcr.io/renancorreadev/smart-escrow-security-image:latest halmos
-docker run --rm ghcr.io/renancorreadev/smart-escrow-security-image:latest versions
+docker run --rm -v "$PWD:/work" ghcr.io/renancorreadev/solidity-security-toolbox:latest plan
+docker run --rm -v "$PWD:/work" ghcr.io/renancorreadev/solidity-security-toolbox:latest run --profile pr
+docker run --rm -v "$PWD:/work" ghcr.io/renancorreadev/solidity-security-toolbox:latest halmos
+docker run --rm ghcr.io/renancorreadev/solidity-security-toolbox:latest versions
 ```
 
 Logs, SARIF e relatórios ficam em `.sec/` dentro do projeto. Coloque no `.gitignore` do projeto o `.sec/` e os
@@ -132,7 +131,7 @@ timeout = 14400                 # segundos; vale o que chegar primeiro
 match_test = "^check_"
 match_contract = "Symbolic"
 [halmos.pr]
-match_test = "^check_(NoCirculation|SupplyEqualsEscrowBalance)$"   # só as críticas no PR
+match_test = "^check_(NoUnbackedMint|SupplyEqualsBalances)$"   # só as críticas no PR
 
 [certora]
 confs = "certora/conf/*.conf"   # ou uma lista
@@ -192,7 +191,7 @@ O CI ([`image.yml`](.github/workflows/image.yml)) faz o seguinte:
 - na `main`, publica `main` e `sha-<commit>` no GHCR;
 - numa tag `vX.Y.Z`, publica também `X.Y.Z`, `X.Y` e `latest`;
 - cada imagem publicada recebe uma atestação de proveniência:
-  `gh attestation verify oci://ghcr.io/renancorreadev/smart-escrow-security-image@sha256:<digest> -R renancorreadev/smart-escrow-security-image`.
+  `gh attestation verify oci://ghcr.io/renancorreadev/solidity-security-toolbox@sha256:<digest> -R renancorreadev/solidity-security-toolbox`.
 
 Para trocar a versão de uma ferramenta, altere o `ARG` e o SHA-256 no `Dockerfile`.
 

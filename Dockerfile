@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1.7
 #
-# Smart contract security toolbox of Smart Escrow: Slither, Wake, Foundry, Echidna, Medusa, Halmos and the open-source
-# Certora Prover, behind one CLI (`sec`), plus Rust and Python for project-specific tools. Built for linux/amd64 (GitHub runners) and linux/arm64 (Apple silicon), on
-# native runners of each architecture. Every tool version is pinned here and every download is checksum-verified;
-# bumping a tool is a pull request to this file.
+# Solidity security toolbox: Slither, Wake, Foundry, Echidna, Medusa, Halmos and the open-source Certora Prover behind
+# one CLI (`sec`) for any Foundry project, plus Rust and Python for project-specific tools. Built for linux/amd64
+# (GitHub runners) and linux/arm64 (Apple silicon), on native runners of each architecture. Every tool version is
+# pinned here and every download is checksum-verified; bumping a tool is a pull request to this file.
 
 ARG BASE=ubuntu:noble-20261120.1@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
 
@@ -123,7 +123,7 @@ RUN set -e; mkdir -p /opt/bin; \
 FROM ${BASE}
 # Compilers baked in (no download in CI). Projects on other versions still work: forge and Wake download on demand.
 ARG SOLC_VERSIONS="0.8.39"
-LABEL org.opencontainers.image.source="https://github.com/renancorreadev/smart-escrow-security-image" \
+LABEL org.opencontainers.image.source="https://github.com/renancorreadev/solidity-security-toolbox" \
       org.opencontainers.image.description="Slither, Wake, Foundry, Echidna, Medusa, Halmos and Certora Prover behind one CLI (sec), with Rust and Python"
 ENV DEBIAN_FRONTEND=noninteractive
 # build-essential, pkg-config and python3-dev: projects can build their own tools here (cargo build, pip packages with
