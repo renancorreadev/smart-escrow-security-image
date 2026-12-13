@@ -70,7 +70,7 @@ jobs:
       - name: every tool really ran (none skipped)
         env:
           # Halmos is amd64 only (no Linux arm64 wheels for its solvers); sec skips it on arm64 with the reason.
-          TOOLS: ${{ matrix.arch == 'amd64' && 'slither wake foundry echidna halmos certora' || 'slither wake foundry echidna certora' }}
+          TOOLS: ${{ matrix.arch == 'amd64' && 'slither wake foundry echidna medusa halmos certora' || 'slither wake foundry echidna medusa certora' }}
         run: |
           for tool in $TOOLS; do
             test -s "example/.sec/$tool.log" || { echo "::error::$tool produced no log"; exit 1; }

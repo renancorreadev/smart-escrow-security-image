@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 #
-# Smart contract security toolbox of Smart Escrow: Slither, Wake, Foundry, Echidna, Halmos and the open-source
-# Certora Prover, behind one CLI (`sec`). Built for linux/amd64 (GitHub runners) and linux/arm64 (Apple silicon), on
+# Smart contract security toolbox of Smart Escrow: Slither, Wake, Foundry, Echidna, Medusa, Halmos and the open-source
+# Certora Prover, behind one CLI (`sec`), plus Rust and Python for project-specific tools. Built for linux/amd64 (GitHub runners) and linux/arm64 (Apple silicon), on
 # native runners of each architecture. Every tool version is pinned here and every download is checksum-verified;
 # bumping a tool is a pull request to this file.
 
@@ -54,6 +54,27 @@ RUN mkdir -p /opt/venvs/halmos && if [ "$TARGETARCH" = amd64 ]; then \
       python3 -m venv /opt/venvs/halmos && /opt/venvs/halmos/bin/pip install "halmos==$HALMOS_VERSION"; \
     fi
 
+# ---------------------------------------------------------------------------------------------------------- Medusa
+# Built from source: Medusa publishes no Linux arm64 binary. cgo is on (blst, c-kzg and zstd are C libraries).
+FROM ${BASE} AS medusa
+ARG TARGETARCH
+ARG GO_VERSION=1.27.5
+ARG GO_SHA256_AMD64=174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91
+ARG GO_SHA256_ARM64=6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb
+ARG MEDUSA_REF=v1.5.1
+ARG MEDUSA_COMMIT=540a483b7a2a35b0a6d210aeb6ae6015aa7a0f62
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends build-essential ca-certificates curl git \
+ && rm -rf /var/lib/apt/lists/*
+RUN set -e; if [ "$TARGETARCH" = arm64 ]; then sha=$GO_SHA256_ARM64; else sha=$GO_SHA256_AMD64; fi; \
+    curl -fsSL -o go.tgz "https://go.dev/dl/go$GO_VERSION.linux-$TARGETARCH.tar.gz"; \
+    echo "$sha  go.tgz" | sha256sum -c -; tar -C /usr/local -xzf go.tgz; rm go.tgz
+RUN git clone --branch "$MEDUSA_REF" --depth 1 https://github.com/crytic/medusa.git /src/medusa \
+ && test "$(git -C /src/medusa rev-parse HEAD)" = "$MEDUSA_COMMIT" \
+ && cd /src/medusa && CGO_ENABLED=1 /usr/local/go/bin/go build -trimpath -ldflags="-s -w" -o /opt/bin/medusa \
+ && /opt/bin/medusa --version
+
 # ---------------------------------------------------------------------------------------------------------- Binaries
 FROM ${BASE} AS binaries
 ARG TARGETARCH
@@ -103,15 +124,24 @@ FROM ${BASE}
 # Compilers baked in (no download in CI). Projects on other versions still work: forge and Wake download on demand.
 ARG SOLC_VERSIONS="0.8.39"
 LABEL org.opencontainers.image.source="https://github.com/renancorreadev/smart-escrow-security-image" \
-      org.opencontainers.image.description="Slither, Wake, Foundry, Echidna, Halmos and Certora Prover behind one CLI (sec)"
+      org.opencontainers.image.description="Slither, Wake, Foundry, Echidna, Medusa, Halmos and Certora Prover behind one CLI (sec), with Rust and Python"
 ENV DEBIAN_FRONTEND=noninteractive
+# build-essential, pkg-config and python3-dev: projects can build their own tools here (cargo build, pip packages with
+# native extensions) without another image.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates curl git jq libgmp10 openjdk-21-jre-headless python3 \
+ && apt-get install -y --no-install-recommends build-essential ca-certificates curl git jq libgmp10 \
+      openjdk-21-jre-headless pkg-config python3 python3-dev python3-pip python3-venv \
  && rm -rf /var/lib/apt/lists/*
 
 COPY --from=binaries /opt/bin/ /usr/local/bin/
+COPY --from=medusa /opt/bin/medusa /usr/local/bin/medusa
 COPY --from=python /opt/venvs/ /opt/venvs/
 COPY --from=certora /opt/certora/ /opt/certora/
+# Rust: the same pinned toolchain (minimal profile) that builds the Prover. CARGO_HOME is writable, so `cargo install`
+# works in CI (root) as well.
+COPY --from=certora /opt/rustup/ /opt/rustup/
+COPY --from=certora /opt/cargo/ /opt/cargo/
+ENV RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo PATH=/opt/cargo/bin:$PATH
 RUN ln -s /opt/venvs/slither/bin/slither /opt/venvs/slither/bin/crytic-compile /usr/local/bin/ \
  && if [ -x /opt/venvs/halmos/bin/halmos ]; then ln -s /opt/venvs/halmos/bin/halmos /usr/local/bin/halmos; fi
 

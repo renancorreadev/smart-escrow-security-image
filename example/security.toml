@@ -7,6 +7,13 @@ test_limit = 10000
 [echidna.release]
 test_limit = 50000
 
+[medusa.pr]
+test_limit = 20000
+timeout = 120
+
+[medusa.release]
+test_limit = 200000
+
 [certora]
 # In the pr profile, only these rules run (per configuration file name); release runs every rule.
 pr_rules = { Vault = ["withdrawBoundedByBalance"] }
