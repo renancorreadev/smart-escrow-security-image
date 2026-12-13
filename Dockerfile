@@ -25,7 +25,7 @@ RUN git clone --branch "$CERTORA_REF" --depth 1 --recurse-submodules --shallow-s
       https://github.com/Certora/CertoraProver.git /src/certora \
  && test "$(git -C /src/certora rev-parse HEAD)" = "$CERTORA_COMMIT"
 ENV CERTORA=/opt/certora
-RUN mkdir -p "$CERTORA" && cd /src/certora && ./gradlew assemble --no-daemon \
+RUN mkdir -p "$CERTORA" && cd /src/certora && ./gradlew assemble --no-daemon --quiet --warning-mode=none \
  && cp scripts/certora_cli_requirements.txt "$CERTORA/requirements.txt" \
  && echo "$CERTORA_REF ($CERTORA_COMMIT)" > "$CERTORA/VERSION" \
  && test -f "$CERTORA/emv.jar" && test -f "$CERTORA/certoraRun.py"
@@ -33,21 +33,26 @@ RUN mkdir -p "$CERTORA" && cd /src/certora && ./gradlew assemble --no-daemon \
 # ---------------------------------------------------------------------------------------------------------- Python
 # One virtual environment per tool, so their pinned dependencies never clash (halmos pins z3-solver, slither pins
 # crytic-compile, wake pins its own stack). Built here, with a C toolchain for the few source-only wheels.
+# Halmos is amd64 only: its pinned solvers (z3-solver 4.12.6.0, yices-solver) publish no Linux arm64 wheel. On Apple
+# silicon, install Halmos natively (macOS arm64 wheels exist) or run this image with --platform linux/amd64.
 FROM ${BASE} AS python
+ARG TARGETARCH
 ARG SLITHER_VERSION=0.11.6
 ARG CRYTIC_COMPILE_VERSION=0.4.2
 ARG WAKE_VERSION=5.0.0
 ARG HALMOS_VERSION=0.3.3
-ENV DEBIAN_FRONTEND=noninteractive PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+ENV DEBIAN_FRONTEND=noninteractive PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_QUIET=1
 RUN apt-get update \
  && apt-get install -y --no-install-recommends build-essential ca-certificates python3-dev python3-venv \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=certora /opt/certora/requirements.txt /tmp/certora-requirements.txt
 RUN python3 -m venv /opt/venvs/slither \
- && /opt/venvs/slither/bin/pip install "slither-analyzer==$SLITHER_VERSION" "crytic-compile==$CRYTIC_COMPILE_VERSION" \
- && python3 -m venv /opt/venvs/wake && /opt/venvs/wake/bin/pip install "eth-wake==$WAKE_VERSION" \
- && python3 -m venv /opt/venvs/halmos && /opt/venvs/halmos/bin/pip install "halmos==$HALMOS_VERSION" \
- && python3 -m venv /opt/venvs/certora && /opt/venvs/certora/bin/pip install -r /tmp/certora-requirements.txt
+ && /opt/venvs/slither/bin/pip install "slither-analyzer==$SLITHER_VERSION" "crytic-compile==$CRYTIC_COMPILE_VERSION"
+RUN python3 -m venv /opt/venvs/wake && /opt/venvs/wake/bin/pip install "eth-wake==$WAKE_VERSION"
+RUN python3 -m venv /opt/venvs/certora && /opt/venvs/certora/bin/pip install -r /tmp/certora-requirements.txt
+RUN mkdir -p /opt/venvs/halmos && if [ "$TARGETARCH" = amd64 ]; then \
+      python3 -m venv /opt/venvs/halmos && /opt/venvs/halmos/bin/pip install "halmos==$HALMOS_VERSION"; \
+    fi
 
 # ---------------------------------------------------------------------------------------------------------- Binaries
 FROM ${BASE} AS binaries
@@ -108,7 +113,7 @@ COPY --from=binaries /opt/bin/ /usr/local/bin/
 COPY --from=python /opt/venvs/ /opt/venvs/
 COPY --from=certora /opt/certora/ /opt/certora/
 RUN ln -s /opt/venvs/slither/bin/slither /opt/venvs/slither/bin/crytic-compile /usr/local/bin/ \
- && ln -s /opt/venvs/halmos/bin/halmos /usr/local/bin/halmos
+ && if [ -x /opt/venvs/halmos/bin/halmos ]; then ln -s /opt/venvs/halmos/bin/halmos /usr/local/bin/halmos; fi
 
 # GitHub Actions replaces HOME in container jobs, so compilers live outside it: solc for forge and the Prover under
 # /opt/svm (`sec` links $HOME/.svm to it), solc for Wake under XDG_DATA_HOME.

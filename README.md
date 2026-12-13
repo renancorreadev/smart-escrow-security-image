@@ -16,6 +16,10 @@ mas não depende dele.
 Tudo com versão fixada e download conferido por SHA-256 no [`Dockerfile`](Dockerfile). Imagem para `linux/amd64` e
 `linux/arm64` (Apple silicon), construída em runners nativos de cada arquitetura.
 
+> **Halmos só no amd64.** Os solvers que ele fixa (`z3-solver` 4.12.6.0 e `yices-solver`) não publicam wheel para
+> Linux arm64. Na imagem arm64, `sec halmos` é pulado com o motivo. No Mac, rode a imagem com
+> `--platform linux/amd64` ou instale o Halmos nativamente. O CI do GitHub usa amd64 e roda tudo.
+
 ## Uso no GitHub Actions
 
 ```yaml

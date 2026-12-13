@@ -30,6 +30,7 @@ import argparse
 import glob
 import json
 import os
+import platform
 import re
 import shutil
 import subprocess
@@ -43,6 +44,10 @@ except ModuleNotFoundError:  # Python 3.10 outside the image
     import tomli as tomllib
 
 TOOLS = ("slither", "wake", "foundry", "echidna", "halmos", "certora")
+HALMOS_ARM64 = (
+    "Halmos is not in the linux/arm64 image (its solvers publish no Linux arm64 wheel); "
+    "run with --platform linux/amd64 or install Halmos natively"
+)
 PROFILES = ("pr", "release")
 CERTORA = os.environ.get("CERTORA", "/opt/certora")
 
@@ -327,6 +332,8 @@ def tool_halmos(ctx: Context, s: dict) -> int:
     log = ctx.out / "halmos.log"
     if not sources(r"function\s+check_\w*\s*\("):
         raise Skip("no check_* functions")
+    if shutil.which("halmos") is None and platform.machine() in ("aarch64", "arm64"):
+        raise Skip(HALMOS_ARM64)
     cmd = ["halmos", "--match-test", s["match_test"]]
     if "match_contract" in s:
         cmd += ["--match-contract", s["match_contract"]]
@@ -415,13 +422,16 @@ def versions() -> int:
         ("wake", ["wake", "--version"]),
         ("echidna", ["echidna", "--version"]),
         ("halmos", ["halmos", "--version"]),
-        ("certora", ["java", "-jar", f"{CERTORA}/emv.jar", "--version"]),
+        ("certora", ["/opt/venvs/certora/bin/python", f"{CERTORA}/certoraRun.py", "--version"]),
         ("z3", ["z3", "--version"]),
         ("cvc5", ["cvc5", "--version"]),
         ("java", ["java", "-version"]),
     ]
     failed = False
     for name, cmd in checks:
+        if name == "halmos" and shutil.which("halmos") is None and platform.machine() in ("aarch64", "arm64"):
+            print(f"{name:10} not available on linux/arm64 (see sec halmos)")
+            continue
         try:
             res = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=120)
             out = (res.stdout + res.stderr).strip().splitlines()
