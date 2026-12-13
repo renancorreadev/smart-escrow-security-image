@@ -4,7 +4,7 @@
     sec versions                                  versions of every tool in the image
     sec plan    [--profile pr|release]            what each tool would run in this project, and why
     sec run     [--profile pr|release] [--only slither,wake,...]
-    sec <tool>  [--profile pr|release]            tool: slither, wake, foundry, echidna, halmos, certora
+    sec <tool>  [--profile pr|release]            tool: slither, wake, foundry, echidna, medusa, halmos, certora
 
 Run it from the root of a Foundry project (or pass --project). Without configuration, every tool discovers its work:
 
@@ -12,12 +12,13 @@ Run it from the root of a Foundry project (or pass --project). Without configura
     wake      the whole project (wake.toml generated from foundry.toml when missing)
     foundry   fuzz and invariant tests (testFuzz_*, invariant_*)
     echidna   every contract in test/echidna/ (Foundry test mode: setUp() and invariant_* functions)
+    medusa    medusa.json at the project root (its own harness: constructor setup, property_* returning bool)
     halmos    every check_* function
     certora   every certora/conf/*.conf
 
 A tool with nothing to run is skipped, not failed. The optional security.toml at the project root overrides any of
 it: a table [tool] holds settings for both profiles and [tool.pr] / [tool.release] override them per profile;
-`enabled = false` turns a tool off. See README.md of smart-escrow-security-image for every key.
+`enabled = false` turns a tool off. See README.md of solidity-security-toolbox for every key.
 
 Each tool writes its log (and SARIF, when the tool emits it) to the output folder, adds a section to
 $GITHUB_STEP_SUMMARY when it is set, prints GitHub annotations for findings, and exits non-zero when it finds
@@ -30,6 +31,7 @@ import argparse
 import glob
 import json
 import os
+import platform
 import re
 import shutil
 import subprocess
@@ -42,7 +44,15 @@ try:
 except ModuleNotFoundError:  # Python 3.10 outside the image
     import tomli as tomllib
 
-TOOLS = ("slither", "wake", "foundry", "echidna", "halmos", "certora")
+TOOLS = ("slither", "wake", "foundry", "echidna", "medusa", "halmos", "certora")
+MEDUSA_HARNESS = (
+    "Medusa needs its own harness (setup in the constructor, property_ functions returning bool) and a medusa.json; "
+    "Echidna's foundry-mode adapters do not work because Medusa never calls setUp()"
+)
+HALMOS_ARM64 = (
+    "Halmos is not in the linux/arm64 image (its solvers publish no Linux arm64 wheel); "
+    "run with --platform linux/amd64 or install Halmos natively"
+)
 PROFILES = ("pr", "release")
 CERTORA = os.environ.get("CERTORA", "/opt/certora")
 
@@ -62,6 +72,11 @@ DEFAULTS: dict[str, dict] = {
         "config": "",
         "pr": {"test_limit": 50000},
         "release": {"test_limit": 2000000},
+    },
+    "medusa": {
+        "config": "medusa.json",
+        "pr": {"test_limit": 200000, "timeout": 600},
+        "release": {"test_limit": 20000000, "timeout": 7200},
     },
     "halmos": {
         "match_test": "^check_",
@@ -323,10 +338,31 @@ def tool_echidna(ctx: Context, s: dict) -> int:
     return worst
 
 
+def tool_medusa(ctx: Context, s: dict) -> int:
+    log = ctx.out / "medusa.log"
+    config = s["config"]
+    if not Path(config).exists():
+        raise Skip(f"no {config}. {MEDUSA_HARNESS}")
+    cmd = ["medusa", "fuzz", "--config", config, "--no-color", "--corpus-dir", str(ctx.out / "medusa-corpus")]
+    for key, flag in (("test_limit", "--test-limit"), ("timeout", "--timeout"), ("workers", "--workers")):
+        if key in s:
+            cmd += [flag, str(s[key])]
+    code = run([*cmd, *s.get("args", [])], log)
+    lines = grep(log, r"\[(PASSED|FAILED)\]|Test summary")
+    note = f"limit: {s.get('test_limit')} calls or {s.get('timeout')} s, whichever comes first; config: {config}"
+    summary("Medusa", code == 0, [ln.lstrip("⇾ ") for ln in lines], note)
+    for line in lines:
+        if "[FAILED]" in line:
+            annotate(line.lstrip("⇾ ") + " (shrunk call sequence in the job log)", "Medusa")
+    return code
+
+
 def tool_halmos(ctx: Context, s: dict) -> int:
     log = ctx.out / "halmos.log"
     if not sources(r"function\s+check_\w*\s*\("):
         raise Skip("no check_* functions")
+    if shutil.which("halmos") is None and platform.machine() in ("aarch64", "arm64"):
+        raise Skip(HALMOS_ARM64)
     cmd = ["halmos", "--match-test", s["match_test"]]
     if "match_contract" in s:
         cmd += ["--match-contract", s["match_contract"]]
@@ -399,6 +435,7 @@ RUNNERS = {
     "wake": tool_wake,
     "foundry": tool_foundry,
     "echidna": tool_echidna,
+    "medusa": tool_medusa,
     "halmos": tool_halmos,
     "certora": tool_certora,
 }
@@ -414,14 +451,20 @@ def versions() -> int:
         ("slither", ["slither", "--version"]),
         ("wake", ["wake", "--version"]),
         ("echidna", ["echidna", "--version"]),
+        ("medusa", ["medusa", "--version"]),
         ("halmos", ["halmos", "--version"]),
-        ("certora", ["java", "-jar", f"{CERTORA}/emv.jar", "--version"]),
+        ("certora", ["/opt/venvs/certora/bin/python", f"{CERTORA}/certoraRun.py", "--version"]),
         ("z3", ["z3", "--version"]),
         ("cvc5", ["cvc5", "--version"]),
         ("java", ["java", "-version"]),
+        ("rust", ["rustc", "--version"]),
+        ("python", ["python3", "--version"]),
     ]
     failed = False
     for name, cmd in checks:
+        if name == "halmos" and shutil.which("halmos") is None and platform.machine() in ("aarch64", "arm64"):
+            print(f"{name:10} not available on linux/arm64 (see sec halmos)")
+            continue
         try:
             res = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=120)
             out = (res.stdout + res.stderr).strip().splitlines()
@@ -448,6 +491,8 @@ def plan(ctx: Context) -> int:
             what = f"{len(files)} files with fuzz or invariant tests"
         elif tool == "echidna":
             what = ", ".join(n for _, n in echidna_contracts(s["dir"])) or f"nothing in {s['dir']}/"
+        elif tool == "medusa":
+            what = s["config"] if Path(s["config"]).exists() else f"no {s['config']}"
         elif tool == "halmos":
             files = sources(r"function\s+check_\w*\s*\(")
             what = f"{len(files)} files with check_ functions"

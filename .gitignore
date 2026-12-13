@@ -7,4 +7,7 @@ example/.wake/
 example/wake.toml
 example/.certora_internal/
 example/emv-*/
+# caches Medusa writes at the project root
+example/.medusa-artifact-hash
+example/slither_results.json
 __pycache__/

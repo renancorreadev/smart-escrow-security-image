@@ -1,8 +1,7 @@
-# smart-escrow-security-image
+# solidity-security-toolbox
 
 Imagem Docker com as ferramentas de segurança de smart contracts e uma CLI única, a `sec`, para rodá-las em **qualquer
-projeto Foundry**, no CI ou na máquina local. Nasceu para o [Smart Escrow](https://github.com/renancorreadev/smart-escrow),
-mas não depende dele.
+projeto Foundry**, no CI ou na máquina local. Sem configuração, a `sec` descobre o que rodar em cada projeto.
 
 | Ferramenta | Versão | O que faz |
 | --- | --- | --- |
@@ -10,11 +9,23 @@ mas não depende dele.
 | [Wake](https://github.com/Ackee-Blockchain/wake) | 5.0.0 | detectores de vulnerabilidade (SARIF na aba Security) |
 | [Foundry](https://github.com/foundry-rs/foundry) | v1.10.1 | campanhas de fuzz e invariantes |
 | [Echidna](https://github.com/crytic/echidna) | 2.4.0 | fuzzing de propriedades com estado |
+| [Medusa](https://github.com/crytic/medusa) | v1.5.1 | fuzzing de propriedades com estado, em paralelo (compilado do código-fonte) |
 | [Halmos](https://github.com/a16z/halmos) | 0.3.3 | execução simbólica (`check_*`) |
 | [Certora Prover](https://github.com/Certora/CertoraProver) | 8.21.0 | verificação formal, **local e open source, sem chave** |
 
+Também vêm prontos, para ferramentas próprias do projeto:
+- **Rust** 1.100.1 (rustup, perfil mínimo), com `cargo install` funcionando no CI;
+- **Python** 3.12, com `pip`, `venv` e cabeçalhos;
+- `build-essential` e `pkg-config`, para `cargo build` e pacotes Python com extensão nativa.
+
+O Python do Ubuntu 24.04 bloqueia `pip install` no sistema (PEP 668): use `python3 -m venv`.
+
 Tudo com versão fixada e download conferido por SHA-256 no [`Dockerfile`](Dockerfile). Imagem para `linux/amd64` e
 `linux/arm64` (Apple silicon), construída em runners nativos de cada arquitetura.
+
+> **Halmos só no amd64.** Os solvers que ele fixa (`z3-solver` 4.12.6.0 e `yices-solver`) não publicam wheel para
+> Linux arm64. Na imagem arm64, `sec halmos` é pulado com o motivo. No Mac, rode a imagem com
+> `--platform linux/amd64` ou instale o Halmos nativamente. O CI do GitHub usa amd64 e roda tudo.
 
 ## Uso no GitHub Actions
 
@@ -22,19 +33,19 @@ Tudo com versão fixada e download conferido por SHA-256 no [`Dockerfile`](Docke
 jobs:
   seguranca:
     name: seguranca-contratos
-    uses: renancorreadev/smart-escrow-security-image/.github/workflows/sec.yml@<sha>
+    uses: renancorreadev/solidity-security-toolbox/.github/workflows/sec.yml@<sha>
     permissions:
       contents: read
       security-events: write # achados do Slither e do Wake na aba Security
       actions: read
     with:
-      image: ghcr.io/renancorreadev/smart-escrow-security-image@sha256:<digest>
+      image: ghcr.io/renancorreadev/solidity-security-toolbox@sha256:<digest>
       profile: pr                     # ou release
       working-directory: .            # raiz do projeto Foundry no repositório
 ```
 
 O workflow roda **um job por ferramenta**, em paralelo: `seguranca-contratos / slither`, `/ wake`, `/ foundry`,
-`/ echidna`, `/ halmos` e `/ certora`. Cada um pode virar check obrigatório da branch. Cada job:
+`/ echidna`, `/ medusa`, `/ halmos` e `/ certora`. Cada um pode virar check obrigatório da branch. Cada job:
 
 - publica uma seção no resumo da execução e anotações no PR;
 - sobe os achados do Slither e do Wake para o *code scanning*, marcados no diff;
@@ -46,13 +57,15 @@ dois valores.
 ## Uso local
 
 ```sh
-docker run --rm -v "$PWD:/work" ghcr.io/renancorreadev/smart-escrow-security-image:latest plan
-docker run --rm -v "$PWD:/work" ghcr.io/renancorreadev/smart-escrow-security-image:latest run --profile pr
-docker run --rm -v "$PWD:/work" ghcr.io/renancorreadev/smart-escrow-security-image:latest halmos
-docker run --rm ghcr.io/renancorreadev/smart-escrow-security-image:latest versions
+docker run --rm -v "$PWD:/work" ghcr.io/renancorreadev/solidity-security-toolbox:latest plan
+docker run --rm -v "$PWD:/work" ghcr.io/renancorreadev/solidity-security-toolbox:latest run --profile pr
+docker run --rm -v "$PWD:/work" ghcr.io/renancorreadev/solidity-security-toolbox:latest halmos
+docker run --rm ghcr.io/renancorreadev/solidity-security-toolbox:latest versions
 ```
 
-Logs, SARIF e relatórios ficam em `.sec/` dentro do projeto. Coloque `.sec/` no `.gitignore`.
+Logs, SARIF e relatórios ficam em `.sec/` dentro do projeto. Coloque no `.gitignore` do projeto o `.sec/` e os
+caches que as ferramentas gravam na raiz: `crytic-export/`, `.wake/`, `wake.toml` (se gerado), `.medusa-artifact-hash`
+e `slither_results.json`.
 
 ## O que a `sec` roda sem configuração
 
@@ -62,6 +75,7 @@ Logs, SARIF e relatórios ficam em `.sec/` dentro do projeto. Coloque `.sec/` no
 | wake | o projeto todo; gera `wake.toml` a partir do `foundry.toml` se não existir | nunca |
 | foundry | funções `testFuzz*` e `invariant*` | não há nenhuma |
 | echidna | cada contrato em `test/echidna/` | a pasta não existe |
+| medusa | o `medusa.json` na raiz do projeto | não há `medusa.json` |
 | halmos | funções `check_*` | não há nenhuma |
 | certora | cada `certora/conf/*.conf` | não há nenhum |
 
@@ -75,6 +89,7 @@ Ferramenta pulada aparece como ⏭️ e não reprova. Rode `sec plan` para ver o
 | Wake | todos os detectores | igual |
 | Foundry | fuzz 1.000 execuções; invariantes 256 × 64 | fuzz 50.000; invariantes 2.000 × 128 |
 | Echidna | 50.000 chamadas por campanha | 2.000.000 |
+| Medusa | 200.000 chamadas ou 10 min | 20.000.000 chamadas ou 2 h |
 | Halmos | timeout de 60 s por propriedade | 600 s |
 | Certora | só as regras de `pr_rules` (ou todas, se vazio) | todas as regras |
 
@@ -106,11 +121,17 @@ config = "test/echidna/echidna.yaml"   # padrão: test/echidna/echidna.yaml ou e
 [echidna.release]
 test_limit = 5000000
 
+[medusa]
+config = "medusa.json"
+[medusa.release]
+test_limit = 50000000
+timeout = 14400                 # segundos; vale o que chegar primeiro
+
 [halmos]
 match_test = "^check_"
 match_contract = "Symbolic"
 [halmos.pr]
-match_test = "^check_(NoCirculation|SupplyEqualsEscrowBalance)$"   # só as críticas no PR
+match_test = "^check_(NoUnbackedMint|SupplyEqualsBalances)$"   # só as críticas no PR
 
 [certora]
 confs = "certora/conf/*.conf"   # ou uma lista
@@ -134,6 +155,21 @@ Duas exigências do Echidna:
 
 Exclua `test/echidna/*` do `forge test` (`no_match_path` no `foundry.toml`) para as invariantes não rodarem duas vezes.
 
+## Medusa: harness próprio
+
+O Medusa **não reaproveita** o adaptador do Echidna:
+- ele não chama o `setUp()`; trata-o como mais uma função a fuzzar, e chamá-lo no meio da sequência zeraria o estado;
+- só conta como propriedade uma função que **retorna `bool`**. As `invariant_*` que revertem com `require` não falham.
+
+O harness do Medusa põe o setup no `constructor` e cada invariante numa função `property_*` que retorna `bool`, mas
+pode chamar o mesmo handler das suítes Foundry e Echidna. Gere o `medusa.json` com `medusa init` e ajuste
+`targetContracts`, `testing.propertyTesting.testPrefixes` (`["property_"]`) e
+`compilation.platformConfig.args` (`["--foundry-compile-all"]`, para compilar `test/`). Veja
+[`example/test/medusa/`](example/test/medusa/) e [`example/medusa.json`](example/medusa.json). A skill fizz gera
+esse formato.
+
+Quando uma propriedade quebra, o Medusa sai com o código 7 e a `sec` reprova o job.
+
 ## Detalhes que a `sec` resolve
 
 - **Dynamic test linking do forge.** Com ele ligado, o forge reescreve os testes que fazem `new Contrato()`, e o
@@ -155,9 +191,20 @@ O CI ([`image.yml`](.github/workflows/image.yml)) faz o seguinte:
 - na `main`, publica `main` e `sha-<commit>` no GHCR;
 - numa tag `vX.Y.Z`, publica também `X.Y.Z`, `X.Y` e `latest`;
 - cada imagem publicada recebe uma atestação de proveniência:
-  `gh attestation verify oci://ghcr.io/renancorreadev/smart-escrow-security-image@sha256:<digest> -R renancorreadev/smart-escrow-security-image`.
+  `gh attestation verify oci://ghcr.io/renancorreadev/solidity-security-toolbox@sha256:<digest> -R renancorreadev/solidity-security-toolbox`.
 
 Para trocar a versão de uma ferramenta, altere o `ARG` e o SHA-256 no `Dockerfile`.
 
-Licenças: as ferramentas mantêm as licenças delas (Slither e Echidna AGPL-3.0, Certora Prover GPL-3.0, Wake ISC,
-Foundry MIT/Apache-2.0, Halmos AGPL-3.0).
+Licenças: as ferramentas mantêm as licenças delas (Slither, Echidna, Medusa e Halmos AGPL-3.0, Certora Prover
+GPL-3.0, Wake ISC, Foundry MIT/Apache-2.0).
+
+## Por que não partir da eth-security-toolbox
+
+A [eth-security-toolbox](https://github.com/trailofbits/eth-security-toolbox) da Trail of Bits traz Slither, Echidna,
+Medusa e Foundry, mas:
+- instala sempre a versão mais recente no dia do build (o Foundry pode divergir do CI do projeto);
+- a variante de CI é só amd64;
+- usa Ubuntu 22.04.
+
+O que ela não tem (Certora Prover, Wake, Halmos, solvers e a `sec`) é a maior parte desta imagem. Ela continua sendo
+a referência para adotar ferramentas novas.

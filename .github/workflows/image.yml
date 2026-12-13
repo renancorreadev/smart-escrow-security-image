@@ -1,7 +1,7 @@
 # Builds the image for linux/amd64 and linux/arm64, each on a native runner (no QEMU: the Certora Prover build would
 # take hours emulated), and tests it end to end: `sec run` over example/ must find nothing and every tool must run.
 #
-# Pull request: build and test only. Push to main: also publishes ghcr.io/<owner>/smart-escrow-security-image with the
+# Pull request: build and test only. Push to main: also publishes ghcr.io/<owner>/solidity-security-toolbox with the
 # tags `main` and `sha-<commit>`. Tag vX.Y.Z: also `X.Y.Z`, `X.Y` and `latest`. Every published index gets a build
 # provenance attestation. Consumers pin the image by digest (see README).
 name: image
@@ -68,11 +68,50 @@ jobs:
           cat "$RUNNER_TEMP/summary.md" >> "$GITHUB_STEP_SUMMARY"
 
       - name: every tool really ran (none skipped)
+        env:
+          # Halmos is amd64 only (no Linux arm64 wheels for its solvers); sec skips it on arm64 with the reason.
+          TOOLS: ${{ matrix.arch == 'amd64' && 'slither wake foundry echidna medusa halmos certora' || 'slither wake foundry echidna medusa certora' }}
         run: |
-          for tool in slither wake foundry echidna halmos certora; do
+          for tool in $TOOLS; do
             test -s "example/.sec/$tool.log" || { echo "::error::$tool produced no log"; exit 1; }
           done
           test -s example/.sec/slither.sarif && test -s example/.sec/wake.sarif
+
+      - name: results of the example (logs, SARIF, Certora reports)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: example-sec-${{ matrix.arch }}
+          path: example/.sec/
+          include-hidden-files: true # .sec starts with a dot; hidden paths are skipped by default
+          retention-days: 14
+
+      # A gate that never fails proves nothing: break the vault (withdraw no longer lowers the total) and require each
+      # tool to fail BECAUSE a property broke (its own failure marker), not for any other reason.
+      - name: the tools catch a broken vault
+        env:
+          # tool:marker of a broken property in its output
+          CHECKS: >-
+            foundry:\[FAIL
+            echidna:failed!
+            medusa:\[FAILED\]
+            ${{ matrix.arch == 'amd64' && 'halmos:\[FAIL\]' || '' }}
+        run: |
+          cp -r example "$RUNNER_TEMP/broken" && rm -rf "$RUNNER_TEMP/broken/.sec"
+          sed -i 's/        totalDeposits -= amount;//' "$RUNNER_TEMP/broken/src/Vault.sol"
+          ! grep -q 'totalDeposits -= amount' "$RUNNER_TEMP/broken/src/Vault.sol"
+          echo "### Teste negativo: Vault quebrado de propósito" >> "$GITHUB_STEP_SUMMARY"
+          for check in $CHECKS; do
+            tool="${check%%:*}" marker="${check#*:}"
+            if docker run --rm -v "$RUNNER_TEMP/broken:/work" sec:test "$tool" > "$RUNNER_TEMP/$tool.txt" 2>&1; then
+              tail -30 "$RUNNER_TEMP/$tool.txt"; echo "::error::$tool passed on the broken vault"; exit 1
+            fi
+            if ! grep -qE "$marker" "$RUNNER_TEMP/$tool.txt"; then
+              tail -30 "$RUNNER_TEMP/$tool.txt"; echo "::error::$tool failed, but not on a broken property"; exit 1
+            fi
+            echo "$tool caught it: $(grep -m1 -E "$marker" "$RUNNER_TEMP/$tool.txt")"
+            echo "- $tool reprovou: \`$(grep -m1 -E "$marker" "$RUNNER_TEMP/$tool.txt" | tr -d '`')\`" >> "$GITHUB_STEP_SUMMARY"
+          done
 
       - name: log in to GHCR
         if: env.PUBLISH == 'true'

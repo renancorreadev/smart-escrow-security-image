@@ -4,16 +4,17 @@
 #   jobs:
 #     security:
 #       name: seguranca-contratos
-#       uses: renancorreadev/smart-escrow-security-image/.github/workflows/sec.yml@<sha>
+#       uses: renancorreadev/solidity-security-toolbox/.github/workflows/sec.yml@<sha>
 #       permissions:
 #         contents: read
 #         security-events: write # SARIF upload (code scanning)
 #         actions: read
 #       with:
-#         image: ghcr.io/renancorreadev/smart-escrow-security-image@sha256:<digest>
+#         image: ghcr.io/renancorreadev/solidity-security-toolbox@sha256:<digest>
 #         profile: pr            # or release
 #
-# Each job is named after its tool ("seguranca-contratos / slither"), so each can be a required check. Slither and
+# Each job is named after its tool ("seguranca-contratos / slither"), so each can be a required check. A tool with
+# nothing to run in the project (no medusa.json, no check_ functions...) passes as skipped. Slither and
 # Wake findings go to the Security tab and onto the pull request diff; every job uploads its logs and reports.
 name: sec
 
@@ -31,7 +32,7 @@ on:
       tools:
         description: JSON list of the tools to run
         type: string
-        default: '["slither", "wake", "foundry", "echidna", "halmos", "certora"]'
+        default: '["slither", "wake", "foundry", "echidna", "medusa", "halmos", "certora"]'
       working-directory:
         description: root of the Foundry project inside the repository
         type: string
@@ -98,5 +99,6 @@ jobs:
         with:
           name: sec-${{ matrix.tool }}-${{ inputs.profile }}
           path: ${{ inputs.working-directory }}/.sec/
+          include-hidden-files: true # .sec starts with a dot; hidden paths are skipped by default
           retention-days: 14
           if-no-files-found: ignore
