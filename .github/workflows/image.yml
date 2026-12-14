@@ -72,6 +72,18 @@ jobs:
       - name: tool versions
         run: docker run --rm sec:test versions | tee -a "$GITHUB_STEP_SUMMARY"
 
+      # The README promises these commands in a shell inside the container (--entrypoint bash), without sec.
+      - name: every documented command is on PATH, and certoraRun works on its own
+        env:
+          COMMANDS: >-
+            sec forge cast anvil chisel slither crytic-compile wake echidna medusa certoraRun z3 cvc5 java
+            cargo rustc python3 ${{ matrix.arch == 'amd64' && 'halmos' || '' }}
+        run: |
+          docker run --rm -e COMMANDS --entrypoint bash sec:test -c \
+            'for c in $COMMANDS; do command -v "$c" > /dev/null || { echo "::error::$c is not on PATH"; exit 1; }; done'
+          docker run --rm -v "$PWD/example:/work" --entrypoint bash sec:test -c \
+            'certoraRun certora/conf/Vault.conf --rule withdrawBoundedByBalance > /tmp/c.log 2>&1; code=$?; tail -5 /tmp/c.log; exit $code'
+
       - name: end-to-end test on example/ (profile pr)
         run: |
           docker run --rm -e GITHUB_ACTIONS -e GITHUB_STEP_SUMMARY=/summary/summary.md \
