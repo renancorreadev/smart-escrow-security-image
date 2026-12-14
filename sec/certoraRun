@@ -1,0 +1,6 @@
+#!/bin/sh
+# certoraRun on PATH, like the other tools: the local (open-source) Certora Prover run with the Python environment that
+# holds its CLI dependencies. SEC_CERTORA_PYTHON and CERTORA point elsewhere for an install outside the image.
+# The Prover looks up solc as solc-<version> on PATH; the image ships those for its baked-in compilers, and
+# `sec certora` exposes every compiler forge downloaded.
+exec "${SEC_CERTORA_PYTHON:-/opt/venvs/certora/bin/python}" "${CERTORA:-/opt/certora}/certoraRun.py" "$@"

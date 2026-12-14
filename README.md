@@ -56,12 +56,38 @@ dois valores.
 
 ## Uso local
 
+Rode na raiz do projeto Foundry (onde está o `foundry.toml`). A tag `main` acompanha a branch principal; para
+resultados reproduzíveis, use o digest de uma versão (`@sha256:...`), como no CI.
+
 ```sh
-docker run --rm -v "$PWD:/work" ghcr.io/renancorreadev/solidity-security-toolbox:latest plan
-docker run --rm -v "$PWD:/work" ghcr.io/renancorreadev/solidity-security-toolbox:latest run --profile pr
-docker run --rm -v "$PWD:/work" ghcr.io/renancorreadev/solidity-security-toolbox:latest halmos
-docker run --rm ghcr.io/renancorreadev/solidity-security-toolbox:latest versions
+IMG=ghcr.io/renancorreadev/solidity-security-toolbox:main
+
+docker run --rm -v "$PWD:/work" "$IMG" plan                     # o que rodaria, e com quais valores
+docker run --rm -v "$PWD:/work" "$IMG" plan --profile release
+docker run --rm -v "$PWD:/work" "$IMG" run --profile pr         # todas as ferramentas
+docker run --rm -v "$PWD:/work" "$IMG" slither                  # uma ferramenta
+docker run --rm "$IMG" versions
 ```
+
+As aspas em `"$PWD:/work"` evitam o erro `invalid reference format` quando o caminho tem espaço.
+
+### Shell dentro do container
+
+```sh
+docker run --rm -it -v "$PWD:/work" --entrypoint bash "$IMG"
+```
+
+Lá dentro estão no `PATH`: `sec`, `forge`, `cast`, `anvil`, `chisel`, `slither`, `crytic-compile`, `wake`, `echidna`,
+`medusa`, `halmos` (só amd64), `certoraRun`, `z3`, `cvc5`, `java`, `cargo`, `rustc` e `python3`. Por exemplo:
+
+```sh
+forge test -vvv
+echidna . --contract MyTest --test-mode foundry
+certoraRun certora/conf/Token.conf --rule transferPreservesSupply
+```
+
+O `certoraRun` procura `solc-<versão>` no `PATH`: a imagem traz `solc-0.8.39`. Para outra versão, use
+`sec certora`, que compila o projeto antes e expõe cada solc baixado.
 
 Logs, SARIF e relatórios ficam em `.sec/` dentro do projeto. Coloque no `.gitignore` do projeto o `.sec/` e os
 caches que as ferramentas gravam na raiz: `crytic-export/`, `.wake/`, `wake.toml` (se gerado), `.medusa-artifact-hash`
@@ -182,6 +208,9 @@ Quando uma propriedade quebra, o Medusa sai com o código 7 e a `sec` reprova o 
 - **Projeto em subpasta.** Os caminhos do SARIF são reescritos a partir da raiz do repositório.
 - **Certora sem chave.** O Prover roda localmente e procura `solc-<versão>` no PATH. A `sec` compila o projeto e
   expõe cada solc baixado com esse nome.
+- **Fora da imagem.** A `sec` também roda numa instalação própria das ferramentas: `CERTORA` aponta a pasta do Prover
+  compilado (padrão `/opt/certora`) e `SEC_CERTORA_PYTHON` o Python com as dependências dele (padrão
+  `/opt/venvs/certora/bin/python`). O `certoraRun` da imagem usa as mesmas variáveis.
 
 ## Desenvolvimento
 

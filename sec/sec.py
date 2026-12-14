@@ -55,6 +55,8 @@ HALMOS_ARM64 = (
 )
 PROFILES = ("pr", "release")
 CERTORA = os.environ.get("CERTORA", "/opt/certora")
+# Python of the Prover's own virtual environment (its CLI dependencies). Override it for an install outside the image.
+CERTORA_PYTHON = os.environ.get("SEC_CERTORA_PYTHON", "/opt/venvs/certora/bin/python")
 
 # Built-in settings, overridden by security.toml. pr: minutes, gates every pull request. release: hours, gates a release.
 DEFAULTS: dict[str, dict] = {
@@ -400,14 +402,14 @@ def tool_certora(ctx: Context, s: dict) -> int:
         summary("Certora Prover", False, [], "Compilation failed; see the job log.")
         return 1
     env = dict(os.environ)
-    env["PATH"] = os.pathsep.join([CERTORA, "/opt/venvs/certora/bin", solc_bin_dir(), env.get("PATH", "")])
+    env["PATH"] = os.pathsep.join([CERTORA, str(Path(CERTORA_PYTHON).parent), solc_bin_dir(), env.get("PATH", "")])
     reports = ctx.out / "certora"
     reports.mkdir(exist_ok=True)
     worst, lines = 0, []
     for conf in confs:
         stem = Path(conf).stem
         rules = s["pr_rules"].get(stem, []) if ctx.profile == "pr" else []
-        cmd = ["python3", f"{CERTORA}/certoraRun.py", conf]
+        cmd = [CERTORA_PYTHON, f"{CERTORA}/certoraRun.py", conf]
         for rule in rules:
             cmd += ["--rule", rule]
         before = set(glob.glob("emv-*"))
@@ -445,7 +447,7 @@ RUNNERS = {
 
 def versions() -> int:
     env = dict(os.environ)
-    env["PATH"] = os.pathsep.join([CERTORA, "/opt/venvs/certora/bin", env["PATH"]])
+    env["PATH"] = os.pathsep.join([CERTORA, str(Path(CERTORA_PYTHON).parent), env["PATH"]])
     checks = [
         ("forge", ["forge", "--version"]),
         ("slither", ["slither", "--version"]),
@@ -453,7 +455,7 @@ def versions() -> int:
         ("echidna", ["echidna", "--version"]),
         ("medusa", ["medusa", "--version"]),
         ("halmos", ["halmos", "--version"]),
-        ("certora", ["/opt/venvs/certora/bin/python", f"{CERTORA}/certoraRun.py", "--version"]),
+        ("certora", [CERTORA_PYTHON, f"{CERTORA}/certoraRun.py", "--version"]),
         ("z3", ["z3", "--version"]),
         ("cvc5", ["cvc5", "--version"]),
         ("java", ["java", "-version"]),

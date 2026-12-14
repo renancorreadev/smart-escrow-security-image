@@ -158,8 +158,10 @@ RUN ln -s /opt/venvs/slither/bin/slither /opt/venvs/slither/bin/crytic-compile /
 ENV CERTORA=/opt/certora XDG_DATA_HOME=/opt/xdg SEC_SVM=/opt/svm
 COPY sec/ /opt/sec/
 # wake_compat.py, not wake.py: a script named wake.py would shadow the wake package it imports.
-RUN ln -s /opt/sec/sec.py /usr/local/bin/sec && chmod +x /opt/sec/sec.py /opt/sec/wake_compat.py \
- && ln -s /opt/sec/wake_compat.py /usr/local/bin/wake
+RUN chmod +x /opt/sec/sec.py /opt/sec/wake_compat.py /opt/sec/certoraRun \
+ && ln -s /opt/sec/sec.py /usr/local/bin/sec \
+ && ln -s /opt/sec/wake_compat.py /usr/local/bin/wake \
+ && ln -s /opt/sec/certoraRun /usr/local/bin/certoraRun
 RUN set -e; for v in $SOLC_VERSIONS; do \
       mkdir -p /tmp/p/src && printf 'pragma solidity %s;\ncontract A {}\n' "$v" > /tmp/p/src/A.sol; \
       (cd /tmp/p && HOME=/tmp/solc forge build --use "$v" > /dev/null); \
