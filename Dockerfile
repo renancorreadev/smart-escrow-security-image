@@ -154,8 +154,9 @@ RUN ln -s /opt/venvs/slither/bin/slither /opt/venvs/slither/bin/crytic-compile /
  && if [ -x /opt/venvs/halmos/bin/halmos ]; then ln -s /opt/venvs/halmos/bin/halmos /usr/local/bin/halmos; fi
 
 # GitHub Actions replaces HOME in container jobs, so compilers live outside it: solc for forge and the Prover under
-# /opt/svm (`sec` links $HOME/.svm to it), solc for Wake under XDG_DATA_HOME.
-ENV CERTORA=/opt/certora XDG_DATA_HOME=/opt/xdg SEC_SVM=/opt/svm
+# /opt/svm (`sec` links $HOME/.svm to it), solc for Wake under XDG_DATA_HOME. The Prover runs its helper binaries
+# (tac_optimizer) from the CERTORA folder found on PATH.
+ENV CERTORA=/opt/certora XDG_DATA_HOME=/opt/xdg SEC_SVM=/opt/svm PATH=/opt/certora:$PATH
 COPY sec/ /opt/sec/
 # wake_compat.py, not wake.py: a script named wake.py would shadow the wake package it imports.
 RUN chmod +x /opt/sec/sec.py /opt/sec/wake_compat.py /opt/sec/certoraRun \
