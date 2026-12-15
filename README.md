@@ -89,9 +89,97 @@ certoraRun certora/conf/Token.conf --rule transferPreservesSupply
 O `certoraRun` procura `solc-<versão>` no `PATH`: a imagem traz `solc-0.8.39`. Para outra versão, use
 `sec certora`, que compila o projeto antes e expõe cada solc baixado.
 
-Logs, SARIF e relatórios ficam em `.sec/` dentro do projeto. Coloque no `.gitignore` do projeto o `.sec/` e os
+Logs, SARIF, relatórios e o documento final (`sec report`, ver abaixo) ficam em `.sec/` dentro do projeto. Coloque no `.gitignore` do projeto o `.sec/` e os
 caches que as ferramentas gravam na raiz: `crytic-export/`, `.wake/`, `wake.toml` (se gerado), `.medusa-artifact-hash`
 e `slither_results.json`.
+
+## Relatório (`sec report`)
+
+Depois das ferramentas, `sec report` junta tudo o que elas deixaram em `.sec/` num **único arquivo HTML**
+(`.sec/report.html`), em formato de documento. O arquivo não depende de internet: CSS, scripts, fontes e logo vão
+dentro dele. Ele abre em qualquer navegador e vira PDF pelo *Imprimir*, com todas as seções abertas.
+
+```sh
+docker run --rm -v "$PWD:/work" "$IMG" run --profile pr
+docker run --rm -v "$PWD:/work" "$IMG" report               # .sec/report.html
+```
+
+No CI, o workflow reutilizável gera o relatório num job `report`, depois de todas as ferramentas, e o publica como o
+artefato `security-report-<perfil>` (90 dias). Para desligar, use `report: false`.
+
+O documento tem:
+
+| Seção | Conteúdo |
+| --- | --- |
+| Capa | título, organização, projeto, commit, branch, perfil e o veredito geral |
+| Resumo executivo | números principais, texto automático e o resultado de cada ferramenta |
+| Verificação formal | cada regra da Certora traduzida (ver abaixo), com filtro por resultado |
+| Análise estática | achados de Slither e Wake por severidade, com o trecho de código e o link do detector |
+| Fuzzing e simbólico | testes do Foundry, campanhas do Echidna e do Medusa e provas do Halmos, com a sequência mínima de chamadas quando algo falha |
+| Premissas e limites | o que cada prova assume e o que não cobre |
+| Evidências | repositório, commit, execução do CI, digest da imagem, versões e configuração aplicada |
+| Glossário | os termos, para quem não é da área |
+
+Os controles do documento:
+- PT/EN;
+- tema claro e escuro;
+- abrir e fechar tudo;
+- filtros;
+- impressão.
+
+### Como a Certora é traduzida
+
+Os relatórios do Prover têm centenas de arquivos e árvores de chamada com milhares de linhas. Para cada regra, o
+documento mostra:
+
+- **o que ela garante**: o comentário `///` logo acima da regra, na spec, que é por isso obrigatório. Em português, o
+  texto vem de um arquivo de traduções do projeto (ver abaixo);
+- **o veredito em palavras**: *Provada* (vale para todas as entradas e estados), *Violada*, *Regra vazia* (passou sem
+  verificar nada) ou *Inconclusiva* (o solver não terminou);
+- **o resultado por função**, nas regras paramétricas;
+- **o contraexemplo**, quando a regra falha, reduzido ao que importa:
+  - as entradas que o Prover escolheu;
+  - as premissas (`require`);
+  - as chamadas da regra, com os argumentos e o que cada uma gravou no estado;
+  - a asserção que falhou, com o valor de cada lado;
+- **as premissas e os limites da spec**:
+  - o comentário de cabeçalho;
+  - as chamadas externas tratadas como resposta livre;
+  - os laços desenrolados;
+  - a quantidade de `require`;
+  - a checagem de sanidade.
+
+### Tema e textos do projeto
+
+A toolbox usa um tema neutro. Cada projeto define o seu no `security.toml`:
+
+```toml
+[report]
+title = "Relatório de segurança dos smart contracts"
+organization = "Minha organização"
+project = "Meu projeto"
+classification = "Uso interno"              # selo na capa (opcional)
+language = "pt"                             # idioma inicial: pt ou en
+theme = "security/report/theme.toml"        # cores, fontes e logo
+translations_pt = "security/report/rules.pt.toml"
+```
+
+O tema (`theme.toml`) define as cores (`[colors]`: `brand`, `on_brand`, `accent`, `ink`, `muted`, `surface`,
+`surface_alt`, `line` e as variantes `dark_*`), as fontes (`[fonts]`: `heading`, `body` e `[fonts.files]` com arquivos
+`.woff2`) e o `logo` (SVG ou PNG). Os arquivos são embutidos no HTML; sem eles, o documento usa as fontes do sistema e
+uma barra na cor da marca no lugar do logo.
+
+A cor da marca é usada só na moldura do documento: capa, títulos e botões. **Os resultados usam sempre as cores fixas
+de status** (verde, âmbar, laranja e vermelho crítico), com ícone e texto. Assim, uma marca vermelha nunca se confunde
+com "falhou".
+
+O arquivo de traduções tem uma tabela por `.conf` e uma linha por regra; `_header` traduz o escopo da spec:
+
+```toml
+[Token]
+_header = "Propriedades do Token, verificadas no contrato de implementação."
+noMintWithoutRole = "Só quem tem o papel de emissor cria tokens."
+```
 
 ## O que a `sec` roda sem configuração
 

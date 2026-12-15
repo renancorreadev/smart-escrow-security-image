@@ -1,0 +1,696 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="solidity-security-toolbox sec report">
+<title>Security report</title>
+<style>
+/*__THEME_CSS__*/
+/* Status colors are fixed (never themed) and always paired with an icon and a label: the brand color never carries a
+   result, so a brand red can never be mistaken for "failed". */
+:root{--good:#0ca30c;--warning:#fab219;--serious:#ec835a;--critical:#d03b3b;--neutral:#8a8f98;
+  --radius:10px;--shadow:0 1px 2px rgba(0,0,0,.06),0 4px 16px rgba(0,0,0,.06);--toolbar:56px}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:calc(var(--toolbar) + 16px)}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
+body{margin:0;background:var(--surface-alt);color:var(--ink);font:15px/1.6 var(--font-body);-webkit-font-smoothing:antialiased}
+h1,h2,h3,h4{font-family:var(--font-heading);line-height:1.25;margin:0 0 .5em;color:var(--ink)}
+h1{font-size:2.1rem;letter-spacing:-.01em}h2{font-size:1.5rem}h3{font-size:1.12rem}h4{font-size:.98rem}
+p{margin:0 0 .8em}a{color:var(--accent)}code,pre,.mono{font-family:var(--font-mono);font-size:.86em}
+.muted{color:var(--muted)}.small{font-size:.86rem}.nowrap{white-space:nowrap}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+/* toolbar */
+.toolbar{position:sticky;top:0;z-index:20;height:var(--toolbar);display:flex;align-items:center;gap:12px;
+  padding:0 20px;background:var(--surface);border-bottom:1px solid var(--line)}
+.toolbar .brandmark{display:flex;align-items:center;gap:10px;font:700 1rem var(--font-heading);color:var(--ink);min-width:0}
+.toolbar .brandmark img{height:28px;width:auto}
+.toolbar .brandmark .bar{width:4px;height:28px;background:var(--brand);border-radius:2px}
+.toolbar .brandmark span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.toolbar .spacer{flex:1}
+.btn{font:600 .85rem var(--font-body);border:1px solid var(--line);background:var(--surface);color:var(--ink);
+  border-radius:999px;padding:6px 14px;cursor:pointer}
+.btn:hover{border-color:var(--brand)}.btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn[aria-pressed="true"]{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.seg .btn{border:0;border-radius:0}
+
+/* layout */
+.layout{display:grid;grid-template-columns:230px minmax(0,1fr);gap:28px;max-width:1240px;margin:0 auto;padding:28px 20px 80px}
+nav.toc{position:sticky;top:calc(var(--toolbar) + 20px);align-self:start;font-size:.9rem}
+nav.toc ol{list-style:none;margin:0;padding:0;border-left:2px solid var(--line)}
+nav.toc a{display:block;padding:6px 12px;margin-left:-2px;border-left:2px solid transparent;color:var(--muted);text-decoration:none}
+nav.toc a.active,nav.toc a:hover{color:var(--ink);border-left-color:var(--brand)}
+main{min-width:0}
+section.doc{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);
+  padding:32px 36px;margin-bottom:24px}
+section.doc > h2{display:flex;align-items:center;gap:12px}
+section.doc > h2::before{content:"";width:6px;height:26px;border-radius:3px;background:var(--brand)}
+.lead{font-size:1.05rem;color:var(--muted);max-width:75ch}
+@media (max-width:960px){.layout{grid-template-columns:1fr}nav.toc{display:none}section.doc{padding:22px}}
+
+/* cover */
+.cover{position:relative;overflow:hidden;padding:0!important}
+.cover .band{background:var(--brand);color:var(--on-brand);padding:40px 36px 34px}
+.cover .band h1{color:var(--on-brand);font-size:2.3rem}
+.cover .band .org{font:600 .85rem var(--font-body);letter-spacing:.08em;text-transform:uppercase;opacity:.92;margin-bottom:10px}
+.cover .band .logo{height:40px;margin-bottom:18px;display:block}
+.cover .band .sub{opacity:.95;font-size:1.05rem;max-width:70ch}
+.cover .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0;border-top:1px solid var(--line)}
+.cover .facts div{padding:16px 22px;border-right:1px solid var(--line)}
+.cover .facts div:last-child{border-right:0}
+.cover .facts dt{font-size:.74rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.cover .facts dd{margin:2px 0 0;font-weight:600;word-break:break-all}
+.classification{display:inline-block;border:1px solid currentColor;border-radius:4px;padding:1px 8px;font-size:.75rem;
+  font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin-left:10px;vertical-align:middle}
+
+/* verdict banner */
+.verdict{display:flex;gap:18px;align-items:flex-start;padding:22px 24px;border-radius:var(--radius);
+  border:1px solid var(--line);border-left:6px solid var(--neutral);background:var(--surface-alt);margin:4px 0 22px}
+.verdict[data-s="passed"]{border-left-color:var(--good)}.verdict[data-s="failed"]{border-left-color:var(--critical)}
+.verdict[data-s="attention"]{border-left-color:var(--warning)}
+.verdict .icon{width:40px;height:40px;flex:none}
+.verdict h3{font-size:1.25rem;margin:0 0 4px}
+
+/* status chip: icon + label, the color never alone */
+.chip{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:.82rem;white-space:nowrap;
+  padding:2px 10px 2px 6px;border-radius:999px;border:1px solid var(--line);background:var(--surface)}
+.chip svg{width:16px;height:16px;flex:none}
+.s-passed{--s:var(--good)}.s-failed{--s:var(--critical)}.s-sanity{--s:var(--serious)}.s-inconclusive{--s:var(--warning)}
+.s-error{--s:var(--critical)}.s-skipped,.s-not_run{--s:var(--neutral)}
+.chip svg circle{fill:var(--s)}.chip svg path{stroke:#fff}
+
+/* tiles */
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin:18px 0 24px}
+.tile{border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px;background:var(--surface)}
+.tile strong{display:block;font:700 2rem/1.1 var(--font-heading);color:var(--ink)}
+.tile span{font-size:.86rem;color:var(--muted)}
+.tile small{display:block;margin-top:6px;font-size:.8rem;color:var(--muted)}
+
+/* tables */
+.table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius)}
+table{border-collapse:collapse;width:100%;font-size:.9rem}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:.76rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);background:var(--surface-alt);font-weight:700}
+tr:last-child td{border-bottom:0}
+
+/* verdict bar (stacked, status colors, 2px gaps; the table and counts carry the numbers) */
+.vbar{display:flex;gap:2px;height:12px;border-radius:6px;overflow:hidden;background:var(--surface-alt);margin:10px 0 6px}
+.vbar span{display:block;height:100%;background:var(--s)}
+.vbar span:first-child{border-radius:6px 0 0 6px}.vbar span:last-child{border-radius:0 6px 6px 0}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.82rem;color:var(--muted)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--s);margin-right:5px;vertical-align:-1px}
+
+/* cards and details */
+.card{border:1px solid var(--line);border-radius:var(--radius);padding:20px 22px;margin:16px 0;background:var(--surface)}
+.card-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;justify-content:space-between}
+details.item{border:1px solid var(--line);border-radius:8px;margin:10px 0;background:var(--surface)}
+details.item > summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:auto 1fr auto;gap:12px;
+  align-items:start;padding:12px 16px}
+details.item > summary::-webkit-details-marker{display:none}
+details.item > summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:8px}
+details.item > summary .title{font-weight:600}
+details.item > summary .name{display:block;font-family:var(--font-mono);font-size:.8rem;color:var(--muted);font-weight:400}
+details.item > summary .chev{transition:transform .15s;color:var(--muted)}
+details.item[open] > summary .chev{transform:rotate(90deg)}
+details.item .body{padding:4px 18px 18px;border-top:1px solid var(--line)}
+.kv{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;font-size:.88rem}
+.kv dt{color:var(--muted)}.kv dd{margin:0;word-break:break-word}
+
+/* counterexample */
+.cex{border:1px solid var(--line);border-left:4px solid var(--critical);border-radius:8px;padding:14px 16px;margin:12px 0;
+  background:var(--surface-alt)}
+.cex ol{margin:8px 0 0;padding-left:22px}.cex li{margin:6px 0}
+.cex .writes{margin:4px 0 0;padding:0;list-style:none;font-family:var(--font-mono);font-size:.8rem;color:var(--muted)}
+.cex .writes li{margin:2px 0}.cex .writes li::before{content:"↳ ";color:var(--muted)}
+.cex .broken{margin-top:10px;padding:10px 12px;border-radius:6px;background:var(--surface);border:1px solid var(--line)}
+.compare{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin-top:8px}
+.compare div{border:1px solid var(--line);border-radius:6px;padding:8px 10px;background:var(--surface);font-size:.85rem}
+.compare b{display:block;font-size:.72rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+
+/* code */
+pre.code{margin:10px 0 0;padding:0;border:1px solid var(--line);border-radius:8px;background:var(--surface-alt);overflow:auto;font-size:.8rem;line-height:1.55}
+pre.code .ln{display:grid;grid-template-columns:52px 1fr}
+pre.code .ln span:first-child{color:var(--muted);text-align:right;padding-right:12px;user-select:none;border-right:1px solid var(--line)}
+pre.code .ln span:last-child{padding:0 12px;white-space:pre}
+pre.code .ln.hl{background:color-mix(in srgb,var(--warning) 22%,transparent)}
+pre.code .file{display:block;padding:6px 12px;border-bottom:1px solid var(--line);color:var(--muted);font-size:.78rem}
+
+/* filters */
+.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 6px}
+.filters .label{font-size:.82rem;color:var(--muted);margin-right:4px}
+.empty{padding:22px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:var(--radius)}
+
+.callout{border:1px solid var(--line);border-left:4px solid var(--accent);background:var(--surface-alt);border-radius:8px;padding:12px 16px;margin:14px 0}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+ul.plain{margin:6px 0;padding-left:20px}ul.plain li{margin:4px 0}
+dl.glossary dt{font-weight:700;margin-top:12px}dl.glossary dd{margin:2px 0 0;color:var(--muted)}
+footer.doc-foot{max-width:1240px;margin:0 auto;padding:0 20px 40px;color:var(--muted);font-size:.8rem}
+
+/* print: a document, every detail open, no controls */
+@media print{
+  @page{size:A4;margin:16mm 14mm}
+  body{background:#fff;font-size:10.5pt}
+  .toolbar,nav.toc,.filters,.no-print{display:none!important}
+  .layout{display:block;padding:0;max-width:none}
+  section.doc{box-shadow:none;border:0;padding:0;margin:0 0 10mm;break-inside:auto}
+  section.doc + section.doc{break-before:page}
+  .cover{break-after:page}
+  details.item,.card,.cex,.tile,tr{break-inside:avoid}
+  details.item > summary .chev{display:none}
+  a{color:inherit;text-decoration:none}
+  html.dark{--surface:#fff;--surface-alt:#f4f5f7;--ink:#1d1d1b;--muted:#5f6368;--line:#dcdfe4}
+}
+</style>
+</head>
+<body>
+<header class="toolbar" role="banner">
+  <div class="brandmark" id="brandmark"></div>
+  <div class="spacer"></div>
+  <div class="seg" role="group" aria-label="Language">
+    <button class="btn" type="button" data-lang="pt">PT</button>
+    <button class="btn" type="button" data-lang="en">EN</button>
+  </div>
+  <button class="btn" type="button" id="toggle-dark" aria-pressed="false"></button>
+  <button class="btn" type="button" id="toggle-open"></button>
+  <button class="btn" type="button" id="print"></button>
+</header>
+<div class="layout">
+  <nav class="toc" aria-label="Contents"><ol id="toc"></ol></nav>
+  <main id="doc"></main>
+</div>
+<footer class="doc-foot" id="foot"></footer>
+<script>
+"use strict";
+const DATA = "__DATA__";
+const THEME = "__THEME__";
+const I18N = {
+  pt: {
+    docTitle: "Relatório de análise de segurança dos smart contracts",
+    sub: "Análise estática, fuzzing, execução simbólica e verificação formal, consolidadas em um documento.",
+    dark: "Tema escuro", light: "Tema claro", openAll: "Abrir tudo", closeAll: "Fechar tudo", print: "Imprimir / PDF",
+    toc: {capa: "Capa", resumo: "Resumo executivo", formal: "Verificação formal", estatica: "Análise estática",
+      dinamica: "Fuzzing e simbólico", limites: "Premissas e limites", evidencias: "Evidências", glossario: "Glossário"},
+    facts: {project: "Projeto", date: "Gerado em", commit: "Commit", branch: "Branch", profile: "Perfil"},
+    status: {passed: "Aprovado", failed: "Falhou", sanity: "Regra vazia", inconclusive: "Inconclusivo",
+      error: "Erro", skipped: "Pulado", not_run: "Não executado"},
+    ruleStatus: {passed: "Provada", failed: "Violada", sanity: "Regra vazia", inconclusive: "Inconclusiva",
+      error: "Erro", skipped: "Pulada"},
+    verdict: {
+      passed: ["Nenhum problema encontrado", "Todas as ferramentas executadas passaram e todas as regras formais foram provadas."],
+      failed: ["Problemas encontrados", "Pelo menos uma ferramenta reprovou o código. Veja os itens marcados como falha abaixo."],
+      attention: ["Requer atenção", "Nenhuma falha confirmada, mas há resultados inconclusivos ou regras que não provam nada."],
+      none: ["Sem resultados", "Nenhuma ferramenta tem resultado nesta pasta. Rode sec run antes de sec report."]},
+    tiles: {tools: "ferramentas aprovadas", rules: "regras formais provadas", findings: "achados de análise estática",
+      props: "propriedades mantidas sob fuzzing e simbólico", high: "alta", medium: "média", low: "baixa ou informativa"},
+    toolTable: ["Ferramenta", "O que verifica", "Resultado", "Duração"],
+    toolDesc: {
+      slither: "Análise estática: padrões de vulnerabilidade conhecidos no código-fonte.",
+      wake: "Detectores de vulnerabilidade sobre a árvore sintática do código.",
+      foundry: "Fuzz e invariantes: milhares de entradas e sequências aleatórias contra as propriedades.",
+      echidna: "Fuzzing de propriedades com estado: sequências longas de chamadas.",
+      medusa: "Fuzzing de propriedades em paralelo, com harness próprio.",
+      halmos: "Execução simbólica: prova as propriedades check_ para todas as entradas, dentro de limites.",
+      certora: "Verificação formal: prova matemática de que cada regra vale em todos os estados e entradas."},
+    narrative: (n) => `Foram executadas ${n.ran} de ${n.total} ferramentas. ` +
+      (n.rules ? `${n.proved} de ${n.rules} regras de verificação formal foram provadas. ` : "") +
+      `A análise estática reportou ${n.findings} ${n.findings === 1 ? "achado" : "achados"}` +
+      (n.high ? `, ${n.high} de severidade alta.` : ".") +
+      (n.props ? ` Sob fuzzing e execução simbólica, ${n.held} de ${n.props} propriedades se mantiveram.` : ""),
+    formalLead: "A verificação formal não testa exemplos: o Certora Prover prova, com um solver matemático, que cada regra vale para todas as entradas e todos os estados possíveis. Quando uma regra falha, ele devolve um contraexemplo: a sequência exata de chamadas que a quebra.",
+    whatMeans: {
+      passed: "Provada: vale para todas as entradas e estados, dentro das premissas listadas em Premissas e limites.",
+      failed: "Violada: o Prover encontrou uma sequência de chamadas que quebra a regra. O contraexemplo está abaixo.",
+      sanity: "Regra vazia: a regra passou sem verificar nada (nenhum caminho chega às asserções). Ela não prova a propriedade e precisa ser revista.",
+      inconclusive: "Inconclusiva: o solver não terminou dentro do limite de tempo. Não há prova nem contraexemplo.",
+      error: "Erro: o Prover não conseguiu analisar a regra.", skipped: "Pulada nesta execução."},
+    rulesProved: "regras provadas", kind: {rule: "regra", invariant: "invariante"},
+    perMethod: "Resultado por função (regra paramétrica: vale para qualquer chamada)",
+    sanityOk: "Checagem de sanidade: a regra não é vazia.", sanityBad: "Checagem de sanidade falhou: a regra pode ser vazia.",
+    cexTitle: "Contraexemplo", cexInputs: "Entradas escolhidas pelo Prover", cexSteps: "O que aconteceu",
+    cexBroken: "A asserção que falhou", expected: "Lado esquerdo", obtained: "Lado direito", viaMethod: "ao chamar",
+    assume: "Premissa:", wrote: "gravou no estado:", cexRead: "A regra exige que os dois lados sejam iguais (ou que a condição seja verdadeira); com essas entradas, não são.",
+    sequence: "Sequência mínima que quebra o teste",
+    source: "Regra em CVL", noDoc: "Sem descrição no código da spec (comentário /// acima da regra).",
+    filterAll: "Todas", filterFail: "Com problema", filterOk: "Provadas", show: "Mostrar:",
+    staticLead: "Slither e Wake leem o código-fonte em busca de padrões de vulnerabilidade conhecidos. Cada achado traz o trecho de código, a severidade e o link para a documentação do detector.",
+    noFindings: "Nenhum achado: os detectores executados não encontraram problemas.",
+    severity: {high: "Alta", medium: "Média", low: "Baixa", informational: "Informativa", optimization: "Otimização"},
+    confidence: "confiança", detector: "Detector", docs: "documentação do detector", location: "Local",
+    dynamicLead: "Fuzzing gera milhares de entradas e sequências de chamadas aleatórias e confere as propriedades depois de cada passo: encontra contraexemplos, mas não prova ausência de erros. A execução simbólica (Halmos) prova as propriedades para todas as entradas, dentro de limites de laços e caminhos.",
+    foundry: "Foundry: fuzz e invariantes", echidna: "Echidna: campanhas de propriedades", medusa: "Medusa: campanhas de propriedades",
+    halmos: "Halmos: execução simbólica", tableTest: ["Suíte", "Teste", "Tipo", "Resultado", "Estatísticas"],
+    calls: "chamadas", coverage: "instruções cobertas", properties: "propriedades", noResults: "Sem resultados desta ferramenta nesta execução.",
+    kindName: {fuzz: "fuzz", invariant: "invariante", action: "ação", property: "propriedade", assertion: "asserção"},
+    limitsLead: "Toda prova vale dentro de premissas. Esta seção lista o que cada análise assume e o que ela não cobre, para que o resultado seja lido no tamanho certo.",
+    specScope: "Escopo declarado na spec", summaries: "Chamadas externas modeladas como resposta livre (qualquer valor)",
+    summariesHelp: "A regra vale para qualquer resposta dessas chamadas, o que a torna mais forte, mas não verifica o código delas.",
+    loops: (n, o) => `Laços desenrolados até ${n || "?"} iterações${o ? " (premissa otimista: caminhos mais longos são descartados)" : ""}.`,
+    requires: (n) => `${n} premissa${n === 1 ? "" : "s"} explícita${n === 1 ? "" : "s"} (require) nas regras.`,
+    sanityMode: (m) => m ? `Checagem de sanidade: ${m}.` : "Checagem de sanidade desligada.",
+    general: ["As provas valem para o código no commit indicado na capa; qualquer mudança exige nova execução.",
+      "Fuzzing amostra o espaço de entradas: nenhum contraexemplo encontrado não é prova de correção.",
+      "Halmos prova dentro de limites de laços e de caminhos; fora deles, nada é afirmado.",
+      "Análise estática aponta padrões; a ausência de achados não cobre lógica de negócio.",
+      "Nenhuma ferramenta cobre o que está fora do código: chaves, operação, infraestrutura e integrações off-chain."],
+    generalTitle: "Limites gerais",
+    evidenceLead: "Dados para reproduzir esta análise: o código exato, a imagem das ferramentas e as versões usadas.",
+    evidence: {repository: "Repositório", commit: "Commit", branch: "Branch", run: "Execução do CI", image: "Imagem das ferramentas",
+      dir: "Pasta do projeto", generated: "Gerado em", profiles: "Perfis"},
+    versions: "Versões das ferramentas", settings: "Configuração aplicada por ferramenta", reason: "Motivo",
+    glossary: [["Prova formal", "Demonstração matemática de que uma propriedade vale para todas as entradas e estados, feita por um solver."],
+      ["Contraexemplo", "Entradas e sequência de chamadas que quebram uma propriedade."],
+      ["Regra vazia (sanity)", "Regra que passa sem verificar nada porque nenhum caminho chega às asserções; não prova a propriedade."],
+      ["Invariante", "Propriedade que deve valer em todo estado alcançável do contrato."],
+      ["Fuzzing", "Geração automática de muitas entradas aleatórias para procurar falhas."],
+      ["Execução simbólica", "Análise que trata as entradas como símbolos e prova propriedades para todos os valores, dentro de limites."],
+      ["Perfil pr / release", "pr: análise rápida em cada pull request. release: análise extensa antes de publicar uma versão."]],
+    footer: "Gerado pela solidity-security-toolbox (sec report).", seconds: "s", minutes: "min"},
+  en: {
+    docTitle: "Smart contract security analysis report",
+    sub: "Static analysis, fuzzing, symbolic execution and formal verification, consolidated in one document.",
+    dark: "Dark theme", light: "Light theme", openAll: "Expand all", closeAll: "Collapse all", print: "Print / PDF",
+    toc: {capa: "Cover", resumo: "Executive summary", formal: "Formal verification", estatica: "Static analysis",
+      dinamica: "Fuzzing and symbolic", limites: "Assumptions and limits", evidencias: "Evidence", glossario: "Glossary"},
+    facts: {project: "Project", date: "Generated", commit: "Commit", branch: "Branch", profile: "Profile"},
+    status: {passed: "Passed", failed: "Failed", sanity: "Vacuous rule", inconclusive: "Inconclusive",
+      error: "Error", skipped: "Skipped", not_run: "Not run"},
+    ruleStatus: {passed: "Proved", failed: "Violated", sanity: "Vacuous rule", inconclusive: "Inconclusive",
+      error: "Error", skipped: "Skipped"},
+    verdict: {
+      passed: ["No issues found", "Every tool that ran passed and every formal rule was proved."],
+      failed: ["Issues found", "At least one tool rejected the code. See the items marked as failed below."],
+      attention: ["Needs attention", "No confirmed failure, but there are inconclusive results or rules that prove nothing."],
+      none: ["No results", "No tool has results in this folder. Run sec run before sec report."]},
+    tiles: {tools: "tools passed", rules: "formal rules proved", findings: "static analysis findings",
+      props: "properties held under fuzzing and symbolic execution", high: "high", medium: "medium", low: "low or informational"},
+    toolTable: ["Tool", "What it checks", "Result", "Duration"],
+    toolDesc: {
+      slither: "Static analysis: known vulnerability patterns in the source code.",
+      wake: "Vulnerability detectors over the code's syntax tree.",
+      foundry: "Fuzz and invariants: thousands of random inputs and sequences against the properties.",
+      echidna: "Stateful property fuzzing: long call sequences.",
+      medusa: "Parallel property fuzzing with its own harness.",
+      halmos: "Symbolic execution: proves the check_ properties for every input, within bounds.",
+      certora: "Formal verification: mathematical proof that each rule holds in every state and for every input."},
+    narrative: (n) => `${n.ran} of ${n.total} tools ran. ` +
+      (n.rules ? `${n.proved} of ${n.rules} formal verification rules were proved. ` : "") +
+      `Static analysis reported ${n.findings} ${n.findings === 1 ? "finding" : "findings"}` +
+      (n.high ? `, ${n.high} of high severity.` : ".") +
+      (n.props ? ` Under fuzzing and symbolic execution, ${n.held} of ${n.props} properties held.` : ""),
+    formalLead: "Formal verification does not test examples: the Certora Prover proves, with a mathematical solver, that each rule holds for every input and every reachable state. When a rule fails, it returns a counterexample: the exact call sequence that breaks it.",
+    whatMeans: {
+      passed: "Proved: holds for every input and state, within the assumptions listed under Assumptions and limits.",
+      failed: "Violated: the Prover found a call sequence that breaks the rule. The counterexample is below.",
+      sanity: "Vacuous rule: the rule passed without checking anything (no path reaches its assertions). It does not prove the property and must be reviewed.",
+      inconclusive: "Inconclusive: the solver did not finish within the time limit. There is neither a proof nor a counterexample.",
+      error: "Error: the Prover could not analyze the rule.", skipped: "Skipped in this run."},
+    rulesProved: "rules proved", kind: {rule: "rule", invariant: "invariant"},
+    perMethod: "Result per function (parametric rule: holds for any call)",
+    sanityOk: "Sanity check: the rule is not vacuous.", sanityBad: "Sanity check failed: the rule may be vacuous.",
+    cexTitle: "Counterexample", cexInputs: "Inputs chosen by the Prover", cexSteps: "What happened",
+    cexBroken: "The assertion that failed", expected: "Left side", obtained: "Right side", viaMethod: "when calling",
+    assume: "Assumption:", wrote: "wrote to state:", cexRead: "The rule requires both sides to be equal (or the condition to be true); with these inputs, they are not.",
+    sequence: "Shortest sequence that breaks the test",
+    source: "Rule in CVL", noDoc: "No description in the spec code (/// comment above the rule).",
+    filterAll: "All", filterFail: "With issues", filterOk: "Proved", show: "Show:",
+    staticLead: "Slither and Wake read the source code for known vulnerability patterns. Each finding shows the code, its severity and a link to the detector's documentation.",
+    noFindings: "No findings: the detectors that ran found no issues.",
+    severity: {high: "High", medium: "Medium", low: "Low", informational: "Informational", optimization: "Optimization"},
+    confidence: "confidence", detector: "Detector", docs: "detector documentation", location: "Location",
+    dynamicLead: "Fuzzing generates thousands of random inputs and call sequences and checks the properties after each step: it finds counterexamples but does not prove the absence of bugs. Symbolic execution (Halmos) proves the properties for every input, within loop and path bounds.",
+    foundry: "Foundry: fuzz and invariants", echidna: "Echidna: property campaigns", medusa: "Medusa: property campaigns",
+    halmos: "Halmos: symbolic execution", tableTest: ["Suite", "Test", "Kind", "Result", "Statistics"],
+    calls: "calls", coverage: "instructions covered", properties: "properties", noResults: "No results from this tool in this run.",
+    kindName: {fuzz: "fuzz", invariant: "invariant", action: "action", property: "property", assertion: "assertion"},
+    limitsLead: "Every proof holds within assumptions. This section lists what each analysis assumes and what it does not cover, so the result is read at its true size.",
+    specScope: "Scope stated in the spec", summaries: "External calls modeled as a free answer (any value)",
+    summariesHelp: "The rule holds for any answer of these calls, which makes it stronger, but it does not check their code.",
+    loops: (n, o) => `Loops unrolled up to ${n || "?"} iterations${o ? " (optimistic assumption: longer paths are discarded)" : ""}.`,
+    requires: (n) => `${n} explicit assumption${n === 1 ? "" : "s"} (require) in the rules.`,
+    sanityMode: (m) => m ? `Sanity check: ${m}.` : "Sanity check off.",
+    general: ["The proofs hold for the code at the commit on the cover; any change requires a new run.",
+      "Fuzzing samples the input space: no counterexample found is not a proof of correctness.",
+      "Halmos proves within loop and path bounds; nothing is claimed beyond them.",
+      "Static analysis flags patterns; no findings does not cover business logic.",
+      "No tool covers what is outside the code: keys, operations, infrastructure and off-chain integrations."],
+    generalTitle: "General limits",
+    evidenceLead: "What it takes to reproduce this analysis: the exact code, the tool image and the versions used.",
+    evidence: {repository: "Repository", commit: "Commit", branch: "Branch", run: "CI run", image: "Tool image",
+      dir: "Project folder", generated: "Generated", profiles: "Profiles"},
+    versions: "Tool versions", settings: "Settings applied per tool", reason: "Reason",
+    glossary: [["Formal proof", "Mathematical demonstration, by a solver, that a property holds for every input and state."],
+      ["Counterexample", "Inputs and call sequence that break a property."],
+      ["Vacuous rule (sanity)", "A rule that passes without checking anything because no path reaches its assertions; it proves nothing."],
+      ["Invariant", "A property that must hold in every reachable state of the contract."],
+      ["Fuzzing", "Automatic generation of many random inputs to search for failures."],
+      ["Symbolic execution", "Analysis that treats inputs as symbols and proves properties for every value, within bounds."],
+      ["pr / release profile", "pr: quick analysis on every pull request. release: extensive analysis before publishing a version."]],
+    footer: "Generated by solidity-security-toolbox (sec report).", seconds: "s", minutes: "min"}
+};
+
+/* Some browsers block storage for files opened from disk: preferences are then simply not remembered. */
+const store = {
+  get(key) { try { return localStorage.getItem(key); } catch { return null; } },
+  set(key, value) { try { localStorage.setItem(key, value); } catch { /* not remembered */ } }};
+let lang = (store.get("sec-report-lang") || DATA.meta.language || "pt").slice(0, 2);
+if (!I18N[lang]) lang = "pt";
+const t = () => I18N[lang];
+
+function esc(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+}
+const ICON_PATH = {passed: "M6 10.5l2.6 2.6L14 7.6", failed: "M7 7l6 6M13 7l-6 6", error: "M7 7l6 6M13 7l-6 6",
+  sanity: "M10 5.5v5.5M10 14v.4", inconclusive: "M8 8a2 2 0 1 1 2.6 1.9c-.4.2-.6.5-.6.9v.6M10 14v.4",
+  skipped: "M6.5 10h7", not_run: "M6.5 10h7"};
+function icon(status) {
+  const d = ICON_PATH[status] || ICON_PATH.not_run;
+  return `<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10"/><path d="${d}" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+}
+function chip(status, label) {
+  return `<span class="chip s-${esc(status)}">${icon(status)}${esc(label ?? t().status[status] ?? status)}</span>`;
+}
+function duration(s) {
+  if (s === null || s === undefined || s === "") return "–";
+  const n = Number(s);
+  if (n < 60) return `${n.toFixed(n < 10 ? 1 : 0)} ${t().seconds}`;
+  return `${Math.floor(n / 60)} ${t().minutes} ${Math.round(n % 60)} ${t().seconds}`;
+}
+function short(sha) { return sha ? String(sha).slice(0, 12) : "–"; }
+function date(iso) {
+  try { return new Date(iso).toLocaleString(lang === "pt" ? "pt-BR" : "en-GB", {dateStyle: "long", timeStyle: "short", timeZone: "UTC"}) + " UTC"; }
+  catch { return iso; }
+}
+function codeBlock(snip, file) {
+  if (!snip || !snip.lines || !snip.lines.length) return "";
+  const [a, b] = snip.highlight || [0, 0];
+  const rows = snip.lines.map((line, i) => {
+    const n = snip.first + i;
+    return `<span class="ln${n >= a && n <= b ? " hl" : ""}"><span>${n}</span><span>${esc(line)}</span></span>`;
+  }).join("");
+  return `<pre class="code"><span class="file">${esc(file || snip.file)}</span>${rows}</pre>`;
+}
+function plainCode(lines, firstLine) {
+  if (!lines || !lines.length) return "";
+  return `<pre class="code">${lines.map((l, i) => `<span class="ln"><span>${firstLine + i}</span><span>${esc(l)}</span></span>`).join("")}</pre>`;
+}
+const CHEV = `<svg class="chev" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg>`;
+
+/* ---------------------------------------------------------------- derived numbers */
+function numbers() {
+  const ran = DATA.tools.filter((x) => !["not_run", "skipped"].includes(x.status));
+  const rules = DATA.certora.flatMap((s) => s.rules);
+  const props = [
+    ...DATA.foundry.tests,
+    ...DATA.echidna.campaigns.flatMap((c) => c.properties.filter((p) => p.kind === "invariant")),
+    ...DATA.medusa.tests.filter((x) => x.kind === "property"),
+    ...DATA.halmos.properties];
+  return {
+    total: DATA.tools.length, ran: ran.length, passedTools: ran.filter((x) => x.status === "passed").length,
+    rules: rules.length, proved: rules.filter((r) => r.status === "passed").length,
+    findings: DATA.findings.length,
+    high: DATA.findings.filter((f) => f.severity === "high").length,
+    medium: DATA.findings.filter((f) => f.severity === "medium").length,
+    props: props.length, held: props.filter((p) => p.status === "passed").length,
+    anyFailed: ran.some((x) => ["failed", "error"].includes(x.status)) || rules.some((r) => r.status === "failed"),
+    anyAttention: rules.some((r) => ["sanity", "inconclusive", "error"].includes(r.status)) ||
+      DATA.halmos.properties.some((p) => p.status !== "passed")};
+}
+function overall(n) {
+  if (!n.ran) return "none";
+  if (n.anyFailed) return "failed";
+  if (n.anyAttention) return "attention";
+  return "passed";
+}
+
+/* ---------------------------------------------------------------- sections */
+function sectionCover(n) {
+  const m = DATA.meta, v = overall(n), [title, text] = t().verdict[v];
+  const logo = THEME.logo ? `<img class="logo" src="${THEME.logo}" alt="${esc(THEME.logo_alt || m.organization)}">` : "";
+  const cls = m.classification ? `<span class="classification">${esc(m.classification)}</span>` : "";
+  const vstatus = v === "attention" ? "inconclusive" : v === "none" ? "not_run" : v;
+  return `<section class="doc cover" id="capa">
+    <div class="band">${logo}
+      ${m.organization ? `<div class="org">${esc(m.organization)}</div>` : ""}
+      <h1>${esc(m.title || t().docTitle)}${cls}</h1>
+      <p class="sub">${esc(t().sub)}</p>
+    </div>
+    <dl class="facts">
+      <div><dt>${t().facts.project}</dt><dd>${esc(m.project)}</dd></div>
+      <div><dt>${t().facts.date}</dt><dd>${esc(date(m.generated_at))}</dd></div>
+      <div><dt>${t().facts.commit}</dt><dd class="mono">${esc(short(m.commit))}</dd></div>
+      <div><dt>${t().facts.branch}</dt><dd>${esc(m.branch || "–")}</dd></div>
+      <div><dt>${t().facts.profile}</dt><dd>${esc(m.profiles.join(", ") || "–")}</dd></div>
+    </dl>
+    <div style="padding:22px 36px 6px">
+      <div class="verdict" data-s="${v}"><span class="chip s-${vstatus}" style="padding:6px">${icon(vstatus)}</span>
+        <div><h3>${esc(title)}</h3><p class="muted" style="margin:0">${esc(text)}</p></div></div>
+    </div>
+  </section>`;
+}
+
+function sectionSummary(n) {
+  const rows = DATA.tools.map((x) => `<tr><td><strong>${esc(x.name)}</strong></td><td>${esc(t().toolDesc[x.id] || "")}</td>
+    <td>${chip(x.status)}${x.reason ? `<div class="small muted">${esc(x.reason)}</div>` : ""}</td>
+    <td class="nowrap">${duration(x.duration_s)}</td></tr>`).join("");
+  return `<section class="doc" id="resumo"><h2>${t().toc.resumo}</h2>
+    <p class="lead">${esc(t().narrative(n))}</p>
+    <div class="tiles">
+      <div class="tile"><strong>${n.passedTools}/${n.ran}</strong><span>${t().tiles.tools}</span></div>
+      <div class="tile"><strong>${n.proved}/${n.rules}</strong><span>${t().tiles.rules}</span></div>
+      <div class="tile"><strong>${n.findings}</strong><span>${t().tiles.findings}</span>
+        <small>${n.high} ${t().tiles.high} · ${n.medium} ${t().tiles.medium} · ${n.findings - n.high - n.medium} ${t().tiles.low}</small></div>
+      <div class="tile"><strong>${n.held}/${n.props}</strong><span>${t().tiles.props}</span></div>
+    </div>
+    <div class="table-wrap"><table><thead><tr>${t().toolTable.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>
+  </section>`;
+}
+
+function verdictBar(rules) {
+  const order = ["passed", "failed", "sanity", "inconclusive", "error", "skipped"];
+  const counts = order.map((s) => [s, rules.filter((r) => r.status === s).length]).filter(([, c]) => c);
+  const total = rules.length || 1;
+  const segs = counts.map(([s, c]) => `<span class="s-${s}" style="flex:${c / total}" title="${esc(t().ruleStatus[s])}: ${c}"></span>`).join("");
+  const legend = counts.map(([s, c]) => `<span class="s-${s}"><i></i>${esc(t().ruleStatus[s])}: ${c}</span>`).join("");
+  return `<div class="vbar" role="img" aria-label="${esc(legend.replace(/<[^>]+>/g, " "))}">${segs}</div><div class="legend">${legend}</div>`;
+}
+
+function counterexampleBlock(cx) {
+  const inputs = cx.variables.length ? `<h4>${t().cexInputs}</h4><dl class="kv">${cx.variables.map((v) =>
+    `<dt class="mono">${esc(v.name)}</dt><dd class="mono">${esc(v.value)}</dd>`).join("")}</dl>` : "";
+  const steps = cx.steps.filter((s) => s.kind !== "assert").map((s) => s.kind === "assume"
+    ? `<li><span class="muted">${t().assume}</span> <span class="mono">${esc(s.label)}</span></li>`
+    : `<li><span class="mono">${esc(s.detail || s.label)}</span>
+    ${s.writes.length ? `<div class="small muted" style="margin-top:2px">${t().wrote}</div><ul class="writes">${s.writes.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}</li>`).join("");
+  let broken = "";
+  if (cx.failed) {
+    const ev = cx.failed.evaluated || {};
+    const ops = (ev.operands || []).map((o, i) => `<div><b>${i === 0 ? t().expected : i === 1 ? t().obtained : "·"}</b>
+      <span class="mono">${esc(o.expr)}</span><div style="font:700 1.15rem var(--font-mono);margin-top:2px">${esc(o.value)}</div></div>`).join("");
+    broken = `<div class="broken"><strong>${t().cexBroken}</strong>
+      <div class="mono small" style="margin-top:4px">${esc(cx.failed.label)}</div>${ops ? `<div class="compare">${ops}</div>` : ""}
+      <p class="small muted" style="margin:8px 0 0">${t().cexRead}</p></div>`;
+  } else if (cx.assert) {
+    broken = `<div class="broken"><strong>${t().cexBroken}</strong><div class="mono small">${esc(cx.assert)}</div></div>`;
+  }
+  return `<div class="cex"><strong>${t().cexTitle}${cx.method ? ` · ${t().viaMethod} <span class="mono">${esc(cx.method)}</span>` : ""}</strong>
+    ${inputs}${steps ? `<h4 style="margin-top:12px">${t().cexSteps}</h4><ol>${steps}</ol>` : ""}${broken}</div>`;
+}
+
+function ruleItem(spec, r) {
+  const doc = (lang === "pt" && r.doc_pt) || r.doc_en;
+  const methods = r.methods.length ? `<h4 style="margin-top:12px">${t().perMethod}</h4>
+    <div class="filters" style="display:flex">${r.methods.map((mth) => `<span class="chip s-${mth.status}" title="${esc(t().ruleStatus[mth.status])}">${icon(mth.status)}<span class="mono">${esc(mth.name)}</span></span>`).join("")}</div>` : "";
+  const sanityOk = r.sanity === "passed";
+  const sanity = r.sanity ? `<p class="small" style="margin-top:10px">${chip(sanityOk ? "passed" : "sanity", sanityOk ? t().sanityOk : t().sanityBad)}</p>` : "";
+  return `<details class="item" data-status="${r.status}">
+    <summary>${chip(r.status, t().ruleStatus[r.status])}
+      <span><span class="title">${esc(doc || r.name)}</span><span class="name">${esc(t().kind[r.kind] || r.kind)} · ${esc(r.name)} · ${duration(r.duration_s)}</span></span>${CHEV}</summary>
+    <div class="body">
+      <p style="margin-top:12px">${esc(t().whatMeans[r.status] || "")}</p>
+      ${doc ? "" : `<p class="small muted">${t().noDoc}</p>`}
+      ${r.counterexamples.map(counterexampleBlock).join("")}
+      ${methods}${sanity}
+      ${r.source.length ? `<details class="item" style="margin-top:12px"><summary><span></span><span class="title">${t().source} <span class="name">${esc(spec.spec)}:${r.lines[0]}</span></span>${CHEV}</summary><div class="body">${plainCode(r.source, r.lines[0])}</div></details>` : ""}
+    </div></details>`;
+}
+
+function sectionFormal() {
+  if (!DATA.certora.length) return `<section class="doc" id="formal"><h2>${t().toc.formal}</h2><p class="lead">${t().formalLead}</p><div class="empty">${t().noResults}</div></section>`;
+  const cards = DATA.certora.map((s) => {
+    const proved = s.rules.filter((r) => r.status === "passed").length;
+    return `<div class="card" data-spec="${esc(s.name)}"><div class="card-head">
+        <h3 style="margin:0">${esc(s.name)} <span class="muted small mono">${esc(s.contract)}</span></h3>${chip(s.status)}</div>
+      <p class="small muted" style="margin:6px 0 0">${proved}/${s.rules.length} ${t().rulesProved} · <span class="mono">${esc(s.spec)}</span></p>
+      ${verdictBar(s.rules)}
+      <div class="rules">${s.rules.map((r) => ruleItem(s, r)).join("")}</div></div>`;
+  }).join("");
+  return `<section class="doc" id="formal"><h2>${t().toc.formal}</h2><p class="lead">${t().formalLead}</p>
+    <div class="filters" data-filter="rules"><span class="label">${t().show}</span>
+      <button class="btn" type="button" data-f="all" aria-pressed="true">${t().filterAll}</button>
+      <button class="btn" type="button" data-f="issues" aria-pressed="false">${t().filterFail}</button>
+      <button class="btn" type="button" data-f="passed" aria-pressed="false">${t().filterOk}</button></div>
+    ${cards}</section>`;
+}
+
+function sectionStatic() {
+  const sevs = ["high", "medium", "low", "informational", "optimization"].filter((s) => DATA.findings.some((f) => f.severity === s));
+  const sevStatus = {high: "failed", medium: "sanity", low: "inconclusive", informational: "skipped", optimization: "skipped"};
+  const items = DATA.findings.map((f) => `<details class="item" data-sev="${esc(f.severity)}" data-tool="${esc(f.tool)}">
+    <summary>${chip(sevStatus[f.severity] || "skipped", t().severity[f.severity] || f.severity)}
+      <span><span class="title">${esc(f.message.split("\n")[0])}</span>
+      <span class="name">${esc(f.tool)} · ${esc(f.rule)} · ${esc(f.file)}:${esc(f.line)}${f.confidence ? ` · ${t().confidence} ${esc(f.confidence)}` : ""}</span></span>${CHEV}</summary>
+    <div class="body"><p style="margin-top:12px;white-space:pre-wrap">${esc(f.message)}</p>
+      ${codeBlock(f.snippet, f.file)}
+      ${f.help ? `<p class="small" style="margin-top:10px"><a href="${esc(f.help)}" target="_blank" rel="noopener">${t().docs}</a></p>` : ""}</div></details>`).join("");
+  const filters = sevs.length > 1 ? `<div class="filters" data-filter="findings"><span class="label">${t().show}</span>
+    <button class="btn" type="button" data-f="all" aria-pressed="true">${t().filterAll}</button>
+    ${sevs.map((s) => `<button class="btn" type="button" data-f="${s}" aria-pressed="false">${t().severity[s]}</button>`).join("")}</div>` : "";
+  return `<section class="doc" id="estatica"><h2>${t().toc.estatica}</h2><p class="lead">${t().staticLead}</p>
+    ${filters}${items || `<div class="empty">${chip("passed")} ${t().noFindings}</div>`}</section>`;
+}
+
+function table(head, rows) {
+  if (!rows.length) return `<div class="empty">${t().noResults}</div>`;
+  return `<div class="table-wrap"><table><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
+}
+
+function sectionDynamic() {
+  const k = (x) => esc(t().kindName[x] || x);
+  const foundry = table(t().tableTest, DATA.foundry.tests.map((x) => `<tr><td class="mono small">${esc(x.suite)}</td>
+    <td class="mono">${esc(x.name)}</td><td>${k(x.kind)}</td><td>${chip(x.status)}${x.reason ? `<div class="small muted">${esc(x.reason)}</div>` : ""}
+    ${(x.sequence || []).length ? `<div class="small" style="margin-top:6px">${t().sequence}:</div><ol class="small mono" style="margin:2px 0 0;padding-left:18px">${x.sequence.map((c) => `<li>${esc(c)}</li>`).join("")}</ol>` : ""}</td>
+    <td class="small muted">${esc(x.stats)}</td></tr>`));
+  const echidna = DATA.echidna.campaigns.length ? DATA.echidna.campaigns.map((c) => `<div class="card"><div class="card-head">
+      <h4 style="margin:0" class="mono">${esc(c.contract)}</h4>${chip(c.status)}</div>
+      <p class="small muted" style="margin:6px 0 10px">${esc(c.calls || "–")} ${t().calls} · ${esc(c.coverage || "–")} ${t().coverage}</p>
+      ${table([t().tableTest[1], t().tableTest[2], t().tableTest[3]], c.properties.map((p) => `<tr><td class="mono">${esc(p.name)}</td><td>${k(p.kind)}</td><td>${chip(p.status)}</td></tr>`))}</div>`).join("")
+    : `<div class="empty">${t().noResults}</div>`;
+  const medusa = table([t().tableTest[1], t().tableTest[2], t().tableTest[3]], DATA.medusa.tests.map((x) => `<tr><td class="mono">${esc(x.name)}</td><td>${k(x.kind)}</td><td>${chip(x.status)}</td></tr>`));
+  const halmos = table([t().tableTest[1], t().tableTest[3], t().tableTest[4]], DATA.halmos.properties.map((x) => `<tr><td class="mono">${esc(x.name)}</td><td>${chip(x.status)}</td><td class="small muted">${esc(x.stats)}</td></tr>`));
+  return `<section class="doc" id="dinamica"><h2>${t().toc.dinamica}</h2><p class="lead">${t().dynamicLead}</p>
+    <h3>${t().foundry}</h3>${foundry}<h3 style="margin-top:26px">${t().echidna}</h3>${echidna}
+    <h3 style="margin-top:26px">${t().medusa}</h3>${medusa}<h3 style="margin-top:26px">${t().halmos}</h3>${halmos}</section>`;
+}
+
+function sectionLimits() {
+  const specs = DATA.certora.map((s) => {
+    const a = s.assumptions;
+    const scope = (lang === "pt" && a.header_pt) || a.header;
+    const sums = a.summaries.length ? `<p class="small" style="margin:10px 0 4px"><strong>${t().summaries}</strong></p>
+      <p class="small muted" style="margin:0 0 6px">${t().summariesHelp}</p>
+      <ul class="plain small">${a.summaries.map((x) => `<li><span class="mono">${esc(x.function)}</span> → <span class="mono">${esc(x.model)}</span></li>`).join("")}</ul>` : "";
+    return `<div class="card"><h3>${esc(s.name)}</h3>
+      ${scope ? `<p><strong>${t().specScope}:</strong> ${esc(scope)}</p>` : ""}${sums}
+      <ul class="plain small">
+        <li>${esc(t().loops(a.loop_iter, a.optimistic_loop))}</li>
+        <li>${esc(t().requires(a.requires))}</li>
+        <li>${esc(t().sanityMode(a.rule_sanity))}</li>
+        ${a.solc ? `<li class="mono">${esc(a.solc)}</li>` : ""}
+      </ul></div>`;
+  }).join("");
+  return `<section class="doc" id="limites"><h2>${t().toc.limites}</h2><p class="lead">${t().limitsLead}</p>
+    <div class="callout"><strong>${t().generalTitle}</strong><ul class="plain">${t().general.map((g) => `<li>${esc(g)}</li>`).join("")}</ul></div>
+    ${specs}</section>`;
+}
+
+function sectionEvidence() {
+  const m = DATA.meta, e = t().evidence;
+  const link = (url, text) => url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(text || url)}</a>` : "–";
+  const facts = [[e.repository, esc(m.repository || "–")], [e.commit, `<span class="mono">${esc(m.commit || "–")}</span>`],
+    [e.branch, esc(m.branch || "–")], [e.run, link(m.run_url)], [e.image, `<span class="mono">${esc(m.image || "–")}</span>`],
+    [e.dir, `<span class="mono">${esc(m.working_directory)}</span>`], [e.profiles, esc(m.profiles.join(", ") || "–")],
+    [e.generated, esc(date(m.generated_at))]];
+  const settings = DATA.tools.filter((x) => x.status !== "not_run").map((x) => `<details class="item"><summary>${chip(x.status)}
+    <span class="title">${esc(x.name)}</span>${CHEV}</summary><div class="body"><pre class="code" style="padding:10px 12px;white-space:pre-wrap">${esc(JSON.stringify(x.settings, null, 2))}</pre></div></details>`).join("");
+  return `<section class="doc" id="evidencias"><h2>${t().toc.evidencias}</h2><p class="lead">${t().evidenceLead}</p>
+    <dl class="kv">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
+    <h3 style="margin-top:24px">${t().versions}</h3>
+    ${table([t().toolTable[0], "Version"], DATA.versions.map((v) => `<tr><td>${esc(v.tool)}</td><td class="mono small">${esc(v.version)}</td></tr>`))}
+    <h3 style="margin-top:24px">${t().settings}</h3>${settings}</section>`;
+}
+
+function sectionGlossary() {
+  return `<section class="doc" id="glossario"><h2>${t().toc.glossario}</h2><dl class="glossary">${t().glossary.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join("")}</dl></section>`;
+}
+
+/* ---------------------------------------------------------------- render and behavior */
+function render() {
+  document.documentElement.lang = lang === "pt" ? "pt-BR" : "en";
+  const n = numbers();
+  document.title = `${DATA.meta.title || t().docTitle} · ${DATA.meta.project}`;
+  document.getElementById("brandmark").innerHTML = (THEME.logo ? `<img src="${THEME.logo}" alt="${esc(THEME.logo_alt)}">` : `<span class="bar"></span>`) +
+    `<span>${esc(DATA.meta.organization || DATA.meta.project)}</span>`;
+  document.getElementById("doc").innerHTML = [sectionCover(n), sectionSummary(n), sectionFormal(), sectionStatic(),
+    sectionDynamic(), sectionLimits(), sectionEvidence(), sectionGlossary()].join("");
+  document.getElementById("toc").innerHTML = Object.entries(t().toc).map(([id, label]) => `<li><a href="#${id}">${esc(label)}</a></li>`).join("");
+  document.getElementById("foot").textContent = `${t().footer} ${date(DATA.meta.generated_at)}`;
+  document.querySelectorAll("[data-lang]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === lang)));
+  document.getElementById("toggle-dark").textContent = document.documentElement.classList.contains("dark") ? t().light : t().dark;
+  document.getElementById("toggle-open").textContent = allOpen ? t().closeAll : t().openAll;
+  document.getElementById("print").textContent = t().print;
+  bindFilters();
+  watchToc();
+}
+
+function bindFilters() {
+  document.querySelectorAll(".filters[data-filter]").forEach((bar) => {
+    bar.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("button[data-f]");
+      if (!btn) return;
+      bar.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+      const f = btn.dataset.f, section = bar.closest("section");
+      if (bar.dataset.filter === "rules") {
+        section.querySelectorAll(".rules > details.item").forEach((d) => {
+          const s = d.dataset.status;
+          d.hidden = f === "issues" ? s === "passed" : f === "passed" ? s !== "passed" : false;
+        });
+      } else {
+        section.querySelectorAll("details.item[data-sev]").forEach((d) => { d.hidden = f !== "all" && d.dataset.sev !== f; });
+      }
+    });
+  });
+}
+
+let observer;
+function watchToc() {
+  if (observer) observer.disconnect();
+  const links = new Map([...document.querySelectorAll("#toc a")].map((a) => [a.getAttribute("href").slice(1), a]));
+  observer = new IntersectionObserver((entries) => {
+    entries.forEach((e) => {
+      if (e.isIntersecting) { links.forEach((a) => a.classList.remove("active")); links.get(e.target.id)?.classList.add("active"); }
+    });
+  }, {rootMargin: "-30% 0px -60% 0px"});
+  document.querySelectorAll("main section.doc").forEach((s) => observer.observe(s));
+}
+
+let allOpen = false;
+document.querySelectorAll("[data-lang]").forEach((b) => b.addEventListener("click", () => {
+  lang = b.dataset.lang; store.set("sec-report-lang", lang); render();
+}));
+document.getElementById("toggle-dark").addEventListener("click", (ev) => {
+  const dark = document.documentElement.classList.toggle("dark");
+  ev.currentTarget.setAttribute("aria-pressed", String(dark));
+  store.set("sec-report-dark", dark ? "1" : "0");
+  ev.currentTarget.textContent = dark ? t().light : t().dark;
+});
+document.getElementById("toggle-open").addEventListener("click", (ev) => {
+  allOpen = !allOpen;
+  document.querySelectorAll("details.item").forEach((d) => { d.open = allOpen; });
+  ev.currentTarget.textContent = allOpen ? t().closeAll : t().openAll;
+});
+document.getElementById("print").addEventListener("click", () => window.print());
+/* Print opens every detail and shows every filtered item, then restores the reader's view. */
+let saved = [];
+window.addEventListener("beforeprint", () => {
+  saved = [...document.querySelectorAll("details.item")].map((d) => [d, d.open, d.hidden]);
+  saved.forEach(([d]) => { d.open = true; d.hidden = false; });
+});
+window.addEventListener("afterprint", () => { saved.forEach(([d, open, hidden]) => { d.open = open; d.hidden = hidden; }); });
+/* A document opens light; the reader's choice of the dark theme is remembered. */
+if (store.get("sec-report-dark") === "1") document.documentElement.classList.add("dark");
+render();
+</script>
+</body>
+</html>

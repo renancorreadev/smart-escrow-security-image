@@ -4,6 +4,7 @@
     sec versions                                  versions of every tool in the image
     sec plan    [--profile pr|release]            what each tool would run in this project, and why
     sec run     [--profile pr|release] [--only slither,wake,...]
+    sec report  [--report-out file.html]           one self-contained HTML document of every result in .sec/
     sec <tool>  [--profile pr|release]            tool: slither, wake, foundry, echidna, medusa, halmos, certora
 
 Run it from the root of a Foundry project (or pass --project). Without configuration, every tool discovers its work:
@@ -445,7 +446,8 @@ RUNNERS = {
 # ------------------------------------------------------------------------------------------------------------ commands
 
 
-def versions() -> int:
+def collect_versions() -> list[tuple[str, str, bool]]:
+    """(tool, first line of its version output, ok) for every tool of the image."""
     env = dict(os.environ)
     env["PATH"] = os.pathsep.join([CERTORA, str(Path(CERTORA_PYTHON).parent), env["PATH"]])
     checks = [
@@ -462,10 +464,10 @@ def versions() -> int:
         ("rust", ["rustc", "--version"]),
         ("python", ["python3", "--version"]),
     ]
-    failed = False
+    found = []
     for name, cmd in checks:
         if name == "halmos" and shutil.which("halmos") is None and platform.machine() in ("aarch64", "arm64"):
-            print(f"{name:10} not available on linux/arm64 (see sec halmos)")
+            found.append((name, "not available on linux/arm64 (see sec halmos)", True))
             continue
         try:
             res = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=120)
@@ -474,12 +476,18 @@ def versions() -> int:
         except (OSError, subprocess.TimeoutExpired) as exc:
             out, ok = [str(exc)], False
         first = next((ln for ln in out if ln.strip()), "")
-        print(f"{name:10} {first.strip() if ok else 'ERROR: ' + ' | '.join(out[-3:])}")
-        failed |= not ok
+        found.append((name, first.strip() if ok else "ERROR: " + " | ".join(out[-3:]), ok))
     certora_ref = Path(CERTORA, "VERSION")
     if certora_ref.exists():
-        print(f"{'':10} Certora Prover source: {certora_ref.read_text().strip()}")
-    return 1 if failed else 0
+        found.append(("certora-src", f"Certora Prover source: {certora_ref.read_text().strip()}", True))
+    return found
+
+
+def versions() -> int:
+    found = collect_versions()
+    for name, text, _ in found:
+        print(f"{'' if name == 'certora-src' else name:10} {text}")
+    return 0 if all(ok for _, _, ok in found) else 1
 
 
 def plan(ctx: Context) -> int:
@@ -510,12 +518,13 @@ def plan(ctx: Context) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(prog="sec", description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    parser.add_argument("command", choices=["versions", "plan", "run", *TOOLS])
+    parser.add_argument("command", choices=["versions", "plan", "run", "report", *TOOLS])
     parser.add_argument("--profile", choices=PROFILES, default="pr")
     parser.add_argument("--only", help="comma-separated tools for `run`")
     parser.add_argument("--project", default=".", help="root of the Foundry project")
     parser.add_argument("--config", default="security.toml", help="relative to the project root; optional")
     parser.add_argument("--out", default=".sec", help="logs, SARIF and reports, relative to the project root")
+    parser.add_argument("--report-out", help="`report`: HTML file to write (default <out>/report.html)")
     args = parser.parse_args()
 
     if args.command == "versions":
@@ -526,7 +535,7 @@ def main() -> int:
         print(f"sec: no foundry.toml in {Path.cwd()}", file=sys.stderr)
         return 2
     config = tomllib.loads(Path(args.config).read_text()) if Path(args.config).exists() else {}
-    unknown = set(config) - set(TOOLS)
+    unknown = set(config) - set(TOOLS) - {"report"}
     if unknown:
         print(f"sec: unknown tables in {args.config}: {', '.join(sorted(unknown))}", file=sys.stderr)
         return 2
@@ -537,6 +546,14 @@ def main() -> int:
     if args.command == "plan":
         return plan(ctx)
 
+    if args.command == "report":
+        # report.py sits next to this file; `sec` is usually a symlink to it.
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from report import build_report  # noqa: PLC0415  (only `sec report` needs it)
+
+        target = Path(args.report_out) if args.report_out else out / "report.html"
+        return build_report(ctx, config, args.config, target, collect_versions)
+
     tools = [args.command] if args.command in TOOLS else (args.only.split(",") if args.only else list(TOOLS))
     worst = 0
     for tool in tools:
@@ -545,20 +562,43 @@ def main() -> int:
             return 2
         settings = ctx.settings(tool)
         print(f"\n=== {tool} (profile {args.profile})", flush=True)
+        started = time.time()
+        reason = ""
         if settings.get("enabled", True) is False:
             summary(tool.capitalize(), None, [], f"Turned off in {args.config}.")
+            record_run(out, tool, args.profile, "skipped", 0, started, f"turned off in {args.config}", settings)
             continue
         try:
             code = RUNNERS[tool](ctx, settings)
-        except Skip as reason:
-            summary(tool.capitalize(), None, [], f"Skipped: {reason}.")
-            code = 0
+            status = "passed" if code == 0 else "failed"
+        except Skip as skipped:
+            summary(tool.capitalize(), None, [], f"Skipped: {skipped}.")
+            code, status, reason = 0, "skipped", str(skipped)
         except FileNotFoundError as missing:
             summary(tool.capitalize(), False, [], f"Tool not installed: {missing.filename}.")
-            code = 127
+            code, status, reason = 127, "error", f"tool not installed: {missing.filename}"
+        record_run(out, tool, args.profile, status, code, started, reason, settings)
         print(f"=== {tool}: exit {code}", flush=True)
         worst = worst or code
     return worst
+
+
+def record_run(out: Path, tool: str, profile: str, status: str, code: int, started: float, reason: str,
+               settings: dict) -> None:
+    """Structured record of one tool run (.sec/runs/<tool>.json), read by `sec report`."""
+    runs = out / "runs"
+    runs.mkdir(exist_ok=True)
+    record = {
+        "tool": tool,
+        "profile": profile,
+        "status": status,
+        "exit_code": code,
+        "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(started)),
+        "duration_s": round(time.time() - started, 1),
+        "reason": reason,
+        "settings": settings,
+    }
+    (runs / f"{tool}.json").write_text(json.dumps(record, indent=2, default=str))
 
 
 if __name__ == "__main__":
