@@ -15,7 +15,8 @@
 #
 # Each job is named after its tool ("seguranca-contratos / slither"), so each can be a required check. A tool with
 # nothing to run in the project (no medusa.json, no check_ functions...) passes as skipped. Slither and
-# Wake findings go to the Security tab and onto the pull request diff; every job uploads its logs and reports.
+# Wake findings go to the Security tab and onto the pull request diff; every job uploads its logs and reports. A last
+# job, "report", merges them into one HTML document (artifact security-report-<profile>; a release can attach it).
 name: sec
 
 on:
@@ -47,6 +48,10 @@ on:
         default: 60
       upload-sarif:
         description: upload Slither and Wake findings to code scanning (needs security-events write)
+        type: boolean
+        default: true
+      report:
+        description: build the HTML security report (artifact security-report-<profile>) after the tools
         type: boolean
         default: true
 
@@ -102,3 +107,49 @@ jobs:
           include-hidden-files: true # .sec starts with a dot; hidden paths are skipped by default
           retention-days: 14
           if-no-files-found: ignore
+
+  # One HTML document with every tool's result (sec report), built after all of them, whatever they returned. It reads
+  # the specs and the project's [report] settings, so it runs in the checked-out project with the merged results.
+  report:
+    name: report
+    needs: tool
+    if: ${{ !cancelled() && inputs.report }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    container:
+      image: ${{ inputs.image }}
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: results of every tool
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: sec-*-${{ inputs.profile }}
+          path: ${{ inputs.working-directory }}/.sec
+          merge-multiple: true
+
+      - name: sec report (profile ${{ inputs.profile }})
+        env:
+          PROFILE: ${{ inputs.profile }}
+          CONFIG: ${{ inputs.config }}
+          SEC_IMAGE: ${{ inputs.image }}
+          SEC_SARIF_PREFIX: ${{ inputs.working-directory }}
+        run: |
+          sec report --profile "$PROFILE" --config "$CONFIG"
+          echo "### Relatório de segurança: artefato security-report-$PROFILE" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: security report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: security-report-${{ inputs.profile }}
+          path: ${{ inputs.working-directory }}/.sec/report.html
+          include-hidden-files: true
+          retention-days: 90
