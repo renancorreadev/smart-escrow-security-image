@@ -18,6 +18,17 @@ rule depositCreditsCallerAndTotal(env e, uint256 amount) {
     assert to_mathint(totalDeposits()) == totalBefore + amount;
 }
 
+/// A withdrawal debits exactly the caller and the total.
+rule withdrawDebitsCallerAndTotal(env e, uint256 amount) {
+    uint256 balanceBefore = balanceOf(e.msg.sender);
+    uint256 totalBefore = totalDeposits();
+
+    withdraw(e, amount);
+
+    assert to_mathint(balanceOf(e.msg.sender)) == balanceBefore - amount;
+    assert to_mathint(totalDeposits()) == totalBefore - amount;
+}
+
 /// Nobody withdraws more than their balance.
 rule withdrawBoundedByBalance(env e, uint256 amount) {
     uint256 balanceBefore = balanceOf(e.msg.sender);
