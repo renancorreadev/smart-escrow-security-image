@@ -98,6 +98,22 @@ jobs:
           sarif_file: ${{ inputs.working-directory }}/.sec/${{ matrix.tool }}.sarif
           category: sec-${{ matrix.tool }}
 
+      # upload-artifact rejects names with ":" and a few other characters, and the Prover names the reports of an
+      # invariant "...-Induction base: After the constructor-....html". Keep the complete output, with its links intact,
+      # in a tarball, and drop only those files from the loose copy. sec report reads none of them.
+      - name: artifact-safe file names
+        if: ${{ !cancelled() }}
+        env:
+          TOOL: ${{ matrix.tool }}
+        run: |
+          [ -d .sec ] || exit 0
+          invalid=$(find .sec -name '*[":<>|*?]*' | wc -l)
+          [ "$invalid" -gt 0 ] || exit 0
+          tar -czf /tmp/full.tar.gz .sec
+          find .sec -depth -name '*[":<>|*?]*' -exec rm -rf {} +
+          mv /tmp/full.tar.gz ".sec/$TOOL-full.tar.gz"
+          echo "$invalid entries with names artifacts do not accept: complete output in $TOOL-full.tar.gz"
+
       - name: logs and reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
